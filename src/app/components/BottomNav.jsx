@@ -33,22 +33,45 @@ export default function BottomNav() {
 
   // Hide bottom nav when soft keyboard opens
   useEffect(() => {
+    let pendingKeyboard = 0;
     const handleViewportChange = () => {
       const vv = window.visualViewport;
       const currentHeight = vv ? vv.height : window.innerHeight;
       const isInput = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-      setIsKeyboardOpen(Boolean(isInput && window.screen.height - currentHeight > 150));
+      const open = Boolean(isInput && window.screen.height - currentHeight > 150);
+      if (open) {
+        clearTimeout(pendingKeyboard);
+        pendingKeyboard = 0;
+      }
+      if (open || !pendingKeyboard) setIsKeyboardOpen(open);
     };
 
+    const anticipateKeyboard = event => {
+      if (!event.target.matches?.('textarea[data-prayer-editor]') || !navigator.maxTouchPoints) return;
+      setIsKeyboardOpen(true);
+      clearTimeout(pendingKeyboard);
+      // A hardware keyboard may keep the viewport full size.
+      pendingKeyboard = setTimeout(() => {
+        pendingKeyboard = 0;
+        handleViewportChange();
+      }, 700);
+    };
     const handleFocusOut = () => {
+      clearTimeout(pendingKeyboard);
+      pendingKeyboard = 0;
       setIsKeyboardOpen(false);
     };
 
     window.addEventListener('resize', handleViewportChange);
     window.visualViewport?.addEventListener('resize', handleViewportChange);
     window.addEventListener('focusout', handleFocusOut);
+    window.addEventListener('focusin', anticipateKeyboard);
+    window.addEventListener('click', anticipateKeyboard);
 
     return () => {
+      clearTimeout(pendingKeyboard);
+      window.removeEventListener('focusin', anticipateKeyboard);
+      window.removeEventListener('click', anticipateKeyboard);
       window.removeEventListener('resize', handleViewportChange);
       window.visualViewport?.removeEventListener('resize', handleViewportChange);
       window.removeEventListener('focusout', handleFocusOut);
@@ -153,6 +176,7 @@ export default function BottomNav() {
   return (
     <div
       data-lenis-prevent
+      hidden={isKeyboardOpen}
       className={`app-bottom-nav fixed bottom-0 left-0 right-0 z-[10000] border-t transition-all duration-200 ease-out touch-manipulation select-none ${shouldShow ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
     >
       <nav className="flex justify-around items-center h-[58px] max-w-md mx-auto" aria-label="Primary navigation">

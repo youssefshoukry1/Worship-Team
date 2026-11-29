@@ -1,5 +1,6 @@
 'use client';
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Check, EyeOff, Share2, SlidersHorizontal, X } from 'lucide-react';
 import { useTabPageActive } from '../components/TabPageActivity';
 import { UserContext } from '../context/User_Context';
@@ -11,10 +12,42 @@ import { usePrayerSession, usePrayerField } from './PrayerSessionProvider';
 import PrayerSharePicker from './PrayerSharePicker';
 import privacyStyles from './PrayerBackup.module.css';
 const idleRecorder = { isRecording: false, start() {} };
+// Android's keyboard-hide arrow resizes the WebView but leaves the editor focused.
+function releaseEditorOnKeyboardDismiss() {
+    let width = window.innerWidth;
+    let fullHeight = window.innerHeight;
+    let keyboardOpen = false;
+    function resized() {
+        const height = window.innerHeight;
+        if (width !== window.innerWidth) {
+            width = window.innerWidth;
+            fullHeight = height;
+            keyboardOpen = false;
+            return;
+        }
+        const editor = document.activeElement;
+        if (!editor?.matches('textarea[data-prayer-editor]')) {
+            fullHeight = height;
+            keyboardOpen = false;
+        } else if (fullHeight - height > 120) {
+            keyboardOpen = true;
+        } else if (keyboardOpen && height >= fullHeight - 32) {
+            keyboardOpen = false;
+            fullHeight = height;
+            editor.blur();
+        }
+    }
+    window.addEventListener('resize', resized);
+    return () => window.removeEventListener('resize', resized);
+}
+
 export default function PrayerComposer({ onSaved }) {
     const { user_id: userId } = useContext(UserContext);
     const { t } = useLanguage();
     const pageActive = useTabPageActive();
+    useEffect(() => {
+        if (pageActive && Capacitor.getPlatform() === 'android') return releaseEditorOnKeyboardDismiss();
+    }, [pageActive]);
     const session = usePrayerSession();
     const [recorder] = usePrayerField('recorder');
     const getPrayTypeLabel = (value) => {
@@ -194,7 +227,7 @@ export default function PrayerComposer({ onSaved }) {
                                     )}
                                 </div>
                             )}
-                            <textarea data-preview-content="pray" dir="auto" value={prayWords} onChange={(event) => setPrayWords(event.target.value)} placeholder={t('writePrayerPlaceholder')} rows={4} className="w-full bg-transparent border-none text-white placeholder-white/20 focus:outline-none focus:ring-0 resize-y min-h-[90px] text-sm leading-relaxed p-0 m-0" />
+                            <textarea data-prayer-editor="" data-preview-content="pray" dir="auto" value={prayWords} onChange={(event) => setPrayWords(event.target.value)} placeholder={t('writePrayerPlaceholder')} rows={4} className="touch-pan-y w-full bg-transparent border-none text-white placeholder-white/20 focus:outline-none focus:ring-0 resize-y min-h-[90px] text-sm leading-relaxed p-0 m-0" />
                             <VoiceRecorderPanel blockId={GENERAL_BLOCK_ID} recorder={recorder || idleRecorder} recordings={generalRecordings} onRemove={removeGeneralRecording} prayType="general" />
                             {prayBlocks.length > 0 && (
                                 <div className={`flex flex-col gap-3 ${prayWords ? 'pt-3 border-t border-white/10' : ''}`}>
@@ -206,7 +239,7 @@ export default function PrayerComposer({ onSaved }) {
                                                     <span className={`text-[10px] px-2 py-0.5 rounded-md border uppercase font-bold tracking-wider ${blockStyle.badge}`}>{getPrayTypeLabel(block.prayType)}</span>
                                                     <button onClick={() => removeBlock(block.id)} className="p-1 rounded-md text-slate-400 hover:text-red-400 hover:bg-red-500/20 transition-all" title={t('removeSection')}><X className="w-3.5 h-3.5" /></button>
                                                 </div>
-                                                <textarea dir="auto" value={block.words} onChange={(event) => updateBlockWords(block.id, event.target.value)} placeholder={t('writeSectionPrayerPlaceholder')} rows={3} className="w-full bg-transparent border-none text-white placeholder-white/30 focus:outline-none focus:ring-0 resize-y min-h-[60px] text-sm leading-relaxed p-0 m-0" />
+                                                <textarea data-prayer-editor="" dir="auto" value={block.words} onChange={(event) => updateBlockWords(block.id, event.target.value)} placeholder={t('writeSectionPrayerPlaceholder')} rows={3} className="touch-pan-y w-full bg-transparent border-none text-white placeholder-white/30 focus:outline-none focus:ring-0 resize-y min-h-[60px] text-sm leading-relaxed p-0 m-0" />
                                                 <VoiceRecorderPanel blockId={block.id} recorder={recorder || idleRecorder} recordings={block.recordings} onRemove={(recId) => removePendingRecording(block.id, recId)} prayType={block.prayType} />
                                             </div>
                                         );
