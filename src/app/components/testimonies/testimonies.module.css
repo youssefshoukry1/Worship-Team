@@ -144,6 +144,9 @@
 .expandedAuthor { position: absolute; z-index: 1; top: 3px; left: 12px; right: 12px; display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; color: #8b9bb0; font-size: 10px; line-height: 1.3; text-decoration: none; text-align: start; }
 .expandedAuthor:hover { color: #00c2ff; }
 .dialog.composerDialog { width: min(428px, calc(100vw - 40px)); padding-inline: 4px; }
+@media (max-width: 768px), (pointer: coarse) {
+  .dialog.composerDialog { align-self: flex-start; margin-top: 44px; }
+}
 .composerDialog .cardClose { right: 4px; }
 .composingNote .expandedAuthor { color: #8b9bb0; }
 .composerContent { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff15 transparent; }

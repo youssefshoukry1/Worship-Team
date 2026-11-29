@@ -7,6 +7,7 @@ import usePeoplePage from '../utils/usePeoplePage';
 import useLocalFriends from '../utils/friendDirectory/useLocalFriends';
 import FriendDirectoryStatus from '../components/FriendDirectoryStatus';
 import PeoplePager from '../components/PeoplePager';
+import styles from './PrayerBackup.module.css';
 import Portal from '../Portal/Portal';
 import { UserAvatar } from './PrayerCards';
 export default function PrayerSharePicker({ isShareOpen, onClose, onSelect, selectedShareUser }) {
@@ -36,11 +37,11 @@ export default function PrayerSharePicker({ isShareOpen, onClose, onSelect, sele
             {isShareOpen && (
                 <Portal>
                     <div
-                        className="fixed inset-0 z-[10001] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+                        className="fixed inset-0 z-[10001] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
                         onClick={() => onClose()}
                     >
                         <div
-                            className="app-popover w-full max-w-md border rounded-3xl p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
+                            className={`${styles.sharePicker} app-popover w-full max-w-md border rounded-3xl p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col`}
                             onClick={(e) => e.stopPropagation()}
                         >
                             <div className="flex items-center justify-between pb-2">
@@ -79,7 +80,7 @@ export default function PrayerSharePicker({ isShareOpen, onClose, onSelect, sele
                             </div>
 
                             {/* User Results List */}
-                            <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[160px] max-h-[320px]">
+                            <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-0 max-h-[320px]">
                                 {loadingFriends ? (
                                     <div className="flex items-center justify-center py-10 text-slate-400 gap-2">
                                         <Loader2 className="w-5 h-5 text-sky-400 animate-spin" />
