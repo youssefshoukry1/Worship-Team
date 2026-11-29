@@ -1323,8 +1323,12 @@ export function BibleForm({ controller, presenter, isPage = false }) {
 
                             const isConnectedRight = prev && prev.bg !== 'transparent' && prev.bg === curr.bg;
                             const isConnectedLeft = next && next.bg !== 'transparent' && next.bg === curr.bg;
+                            const startsHighlight = Boolean(curr.hex && !isConnectedRight);
                             // Selection and highlighting must not change the inline text layout.
                             const verseNumberGap = idx === 0 ? 0 : bibleVerseGap;
+                            const trimEnd = curr.bg !== 'transparent' && next && next.bg !== 'transparent'
+                              ? Math.max(0, -bibleVerseGap - 2)
+                              : 0;
 
                             let borderRadius = '5px';
 
@@ -1340,6 +1344,9 @@ export function BibleForm({ controller, presenter, isPage = false }) {
 
                             const existingNote = verseNotes[verse._id];
 
+                            const text = verse.text?.trim() || '';
+                            const firstWord = text.match(/^\S+/)?.[0] || '';
+
                             return (
                               <span
                                 key={verse._id}
@@ -1347,39 +1354,56 @@ export function BibleForm({ controller, presenter, isPage = false }) {
                                 data-selected={curr.isSelected}
                                 onClick={() => onVerseClick(verse._id)}
                                 style={{
-                                  backgroundColor: curr.bg,
-                                  backgroundClip: curr.isSelected && !curr.hex && !isConnectedLeft ? 'padding-box' : 'border-box',
-                                  borderInlineEnd: '4px solid transparent',
+                                  backgroundColor: trimEnd ? 'transparent' : curr.bg,
+                                  backgroundImage: trimEnd
+                                    ? `linear-gradient(to ${ENGLISH_TRANSLATIONS.has(bibleTranslation) ? 'left' : 'right'}, transparent ${trimEnd}px, ${curr.bg} ${trimEnd}px)`
+                                    : undefined,
+                                  backgroundOrigin: 'border-box',
+                                  backgroundRepeat: 'no-repeat',
+                                  backgroundClip: 'border-box',
+                                  borderInlineEnd: '2px solid transparent',
+                                  borderInlineStart: `4px solid ${startsHighlight ? curr.hex : 'transparent'}`,
                                   paddingBlock: '2px',
-                                  paddingInline: '5px 1px',
+                                  paddingInline: '1px',
                                   WebkitTapHighlightColor: 'transparent',
                                   margin: '0',
+                                  marginInlineStart: verseNumberGap,
+                                  marginInlineEnd: 2,
                                   borderRadius,
-                                  boxDecorationBreak: 'clone',
-                                  WebkitBoxDecorationBreak: 'clone',
+                                  ...(trimEnd && { borderStartEndRadius: 0, borderEndEndRadius: 0 }),
+                                  ...(startsHighlight && {
+                                    borderStartStartRadius: '5px',
+                                    borderEndStartRadius: '5px',
+                                  }),
+                                  boxDecorationBreak: 'slice',
+                                  WebkitBoxDecorationBreak: 'slice',
                                 }}
                                 className={`inline cursor-pointer ${!curr.hex && !curr.isSelected ? 'hover:bg-white/5' : ''} ${curr.bg !== 'transparent' ? 'text-white' : 'text-white/80 hover:text-white'}`}
                               >
-                                <span
-                                  className={`inline-flex items-center justify-center text-[10px] sm:text-xs font-black px-1.5 py-0.5 ml-1 mr-0 select-none transition-colors leading-none ${curr.isSelected
-                                    ? 'text-sky-500/70'
-                                    : 'text-white/30'
-                                    }`}
-                                  style={{ verticalAlign: 'middle', transform: 'translateY(-1px)', marginInlineStart: `${verseNumberGap}px` }}
-                                >
-                                  {verse.verseNumber}
-                                  {existingNote && (
-                                    <span
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleVerseNoteClick(verse, existingNote);
-                                      }}
-                                      className="inline-block w-1.5 h-1.5 rounded-full bg-[#6366f1] mr-1 animate-pulse"
-                                      title="Has note"
-                                    />
-                                  )}
+                                <span className="inline-block whitespace-nowrap">
+                                  <span
+                                    dir={ENGLISH_TRANSLATIONS.has(bibleTranslation) ? 'ltr' : 'rtl'}
+                                    className={`inline-flex items-center justify-center text-[10px] sm:text-xs font-black ps-1.5 pe-0.5 py-0.5 ml-1 mr-0 select-none transition-colors leading-none ${curr.isSelected
+                                      ? 'text-sky-500/70'
+                                      : 'text-white/30'
+                                      }`}
+                                    style={{ verticalAlign: 'middle', transform: 'translateY(-1px)' }}
+                                  >
+                                    {verse.verseNumber}
+                                    {existingNote && (
+                                      <span
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleVerseNoteClick(verse, existingNote);
+                                        }}
+                                        className="inline-block w-1.5 h-1.5 rounded-full bg-[#6366f1] mr-1 animate-pulse"
+                                        title="Has note"
+                                      />
+                                    )}
+                                  </span>
+                                  {firstWord}
                                 </span>
-                                <span>{verse.text?.trim()} </span>
+                                {text.slice(firstWord.length)}{' '}
                               </span>
                             );
                           })}
