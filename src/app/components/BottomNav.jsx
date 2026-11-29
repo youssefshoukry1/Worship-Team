@@ -34,11 +34,23 @@ export default function BottomNav() {
   // Hide bottom nav when soft keyboard opens
   useEffect(() => {
     let pendingKeyboard = 0;
+    const viewportHeight = () => window.visualViewport?.height ?? window.innerHeight;
+    let restingHeight = viewportHeight();
+    let viewportWidth = window.innerWidth;
+    let keyboardResized = false;
     const handleViewportChange = () => {
-      const vv = window.visualViewport;
-      const currentHeight = vv ? vv.height : window.innerHeight;
+      const currentHeight = viewportHeight();
+      if (viewportWidth !== window.innerWidth) {
+        viewportWidth = window.innerWidth;
+        restingHeight = currentHeight;
+        keyboardResized = false;
+      }
       const isInput = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-      const open = Boolean(isInput && window.screen.height - currentHeight > 150);
+      if (isInput && restingHeight - currentHeight > 120) keyboardResized = true;
+      // Android can blur the editor several frames before the IME releases its space.
+      if (keyboardResized && currentHeight >= restingHeight - 2) keyboardResized = false;
+      const open = keyboardResized;
+      if (!open && !isInput && !pendingKeyboard) restingHeight = currentHeight;
       if (open) {
         clearTimeout(pendingKeyboard);
         pendingKeyboard = 0;
@@ -59,7 +71,7 @@ export default function BottomNav() {
     const handleFocusOut = () => {
       clearTimeout(pendingKeyboard);
       pendingKeyboard = 0;
-      setIsKeyboardOpen(false);
+      handleViewportChange();
     };
 
     window.addEventListener('resize', handleViewportChange);
