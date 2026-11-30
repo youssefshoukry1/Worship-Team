@@ -30,6 +30,7 @@ export default function useNativeLaunchHandoff({ mounted, waitForPrayer, waitFor
           if (!ready()) return;
           observer?.disconnect();
           signalled = true;
+          const readyAt = Date.now();
           performance.mark("wasla-launch-screen-ready");
           const preview = window.waslaPrayerPreview;
           const focusRequested = preview?.focusRequested;
@@ -41,7 +42,8 @@ export default function useNativeLaunchHandoff({ mounted, waitForPrayer, waitFor
             editor?.focus({ preventScroll: true });
           }
           const visible = preview?.visible;
-          const reveal = () => window.waslaBeforeReveal ? window.waslaBeforeReveal().then(() => launch.ready()) : launch.ready();
+          const requestReveal = () => launch.ready({ screen: waitForPrayer ? 'pray-live' : 'auth', readyAt, requestedAt: Date.now() });
+          const reveal = () => window.waslaBeforeReveal ? window.waslaBeforeReveal().then(requestReveal) : requestReveal();
           const handoff = visible ? visible.then(shown => shown || reveal()) : reveal();
           void handoff.then(finishNativeLaunch).catch(() => { /* Use the recovery deadline. */ });
         });

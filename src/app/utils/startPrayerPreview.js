@@ -30,8 +30,11 @@ export const startPrayerPreview = `(() => {
   let frame = requestAnimationFrame(() => {
     frame = requestAnimationFrame(() => {
       if (!shell.isConnected || !field.getBoundingClientRect().height) return;
-      const reveal = window.waslaBeforeReveal ? window.waslaBeforeReveal().then(() => bridge.ready()) : bridge.ready();
-      preview.visible = reveal.then(() => true, () => false);
+      const readyAt = Date.now();
+      performance.mark('wasla-pray-preview-ready');
+      const reveal = () => bridge.ready({ screen: 'pray-preview', readyAt, requestedAt: Date.now() });
+      const handoff = window.waslaBeforeReveal ? window.waslaBeforeReveal().then(reveal) : reveal();
+      preview.visible = handoff.then(() => true, () => false);
     });
   });
 })();`;
