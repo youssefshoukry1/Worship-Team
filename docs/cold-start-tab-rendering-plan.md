@@ -109,6 +109,14 @@ Galaxy A24 release-build measurements with an isolated test account, December 1,
 
 If Friends or Profile still opens late, apply the successful preparation strategy one destination at a time. Reuse the existing inactive-tab rendering and cached content. Keep feed refreshes, requests, profile details and long lists on their existing activity and pagination rules. Preserve the current mounted-panel limit. If a missed gesture occurs while the destination is already ready, isolate the route or session delay and report it before proposing any gesture change.
 
+#### Friends and Profile implementation and A24 verification
+
+Three outward swipes on the installed signed-in release stopped on Friends on all three cold runs. The same sequence reached Profile on all three warm runs. A single swipe from Friends after a pause reached Profile twice.
+
+The shared pager now applies the Bible resolved-component handoff to both destinations. In a separate release-mode test installation with a synthetic account, an isolated cold Friends swipe took 322 ms from release to slide request with lazy mounting and 63 ms with direct mounting. Profile took 340 ms and 128 ms respectively. In three rapid cold bursts per configuration, Friends improved from 317?337 ms to 61?62 ms. One of three updated bursts reached Profile on the outward leg, compared with zero of three baseline bursts. Full-sequence reliability is still open. The measurements do not establish why each remaining gesture missed.
+
+Across six additional launches per configuration, median launch to native splash removal was 952 ms with lazy mounting and 997 ms with direct mounting. Individual samples overlapped (868?1,035 ms and 932?1,066 ms). Both configurations used the same Pray startup path. This small comparison does not establish equivalent startup latency.
+
 ### Step 5 — Acceptance and rollback
 
 Target five consecutive cold runs reaching every tab in order in both directions at the reference cadence. Check offline launch, direct tab taps, cancelled swipes, restored scroll position, prayer draft and privacy blur. Run the production build and swipe suites listed in the baseline report. Compare memory after several round trips to catch retained pages. Record measured results and device coverage in the report. Keep the experiment in an isolated commit so it can be reverted independently if the gains do not hold.

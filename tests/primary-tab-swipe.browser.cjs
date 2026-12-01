@@ -71,7 +71,10 @@ for (const engine of ['webkit', 'chromium']) {
       await touch(page, 'touchmove', endX);
       await frame(page);
       assert.equal(await noteSize(to), '8px', 'partial swipe exposes the final size');
-      await touch(page, 'touchend', endX);
+      // Finish the held drag by distance, independent of assertion timing.
+      const releaseX = startX > endX ? 25 : await page.evaluate(() => innerWidth - 25);
+      await touch(page, 'touchmove', releaseX);
+      await touch(page, 'touchend', releaseX);
       await page.waitForURL(base + to + '/');
       await frame(page);
       assert.equal(await noteSize(to), '8px');
@@ -484,17 +487,17 @@ test('cached Profile returns without replacing its ready layout with a skeleton'
   assert.deepEqual(errors, []);
 });
 test('evicted tabs restore cached verses, reading offset and Friends section without idle warming', async t => {
-  const { page } = await setup(t, 'chromium', { href: '/pray/', deferIdle: true, beforeNavigate: async page => {
-    await page.evaluate(() => localStorage.setItem('taspe7_bible_translation', 'KEH'));
-    await page.evaluate(() => localStorage.setItem('taspe7_bible_last_verses', JSON.stringify({
-      bookName: 'Test book', translation: 'KEH', chapter: 1,
-      verses: Array.from({ length: 60 }, (_, i) => ({ _id: String(i + 1), verseNumber: i + 1, text: 'Saved verse ' + i })),
-    })));
-  } });
+  const { reader: openReader } = require('./helpers/bible-settings-browser.cjs');
+  const passage = Array.from({ length: 60 }, (_, i) => ({
+    _id: String(i + 1), bookNumber: 1, bookName: 'Test book', chapter: 1,
+    verseNumber: i + 1, translation: 'AVD', text: 'Saved verse ' + i,
+  }));
+  const { page } = await openReader(t, 'chromium', { passage, mode: 'list', warmSettings: false, swipeEnabled: true });
   const visit = async href => {
     await page.locator('nav a[href^="' + href + '"]').evaluate(link => link.click());
     await page.waitForURL(base + href + '/');
   };
+  await visit('/pray');
   await visit('/bible_form');
   const bible = panel(page, '/bible_form');
   const reader = bible.locator('[data-preview-content="bible"]');

@@ -80,9 +80,9 @@ git restore --patch --source=75044cda4c25e27a767b562980ec839f9d87a928 -- src/app
 
 ## Verify a future change
 
-### Bible entry on a cold swipe
+### Bible, Friends and Profile on a cold swipe
 
-The pager retains the Bible component when the existing module import resolves. Idle preparation still uses the same schedule. On an accepted swipe to a cold Bible panel, the pager joins the existing import or starts it on demand. The full reader then mounts directly with its normal chapter cache. Keep the selected component type stable for each mount so a module resolution cannot remount a live reader.
+The pager keeps the component returned by each shared page import. After an accepted cold swipe to Bible, Friends or Profile, it waits for that import and mounts the resolved component directly. The mounted page keeps its component identity through route activation. Neighbor preparation, page data loading and the Pray startup sequence keep their existing schedules.
 
 The import callback checks the swipe session before opening the panel. A tab tap, Back action or unmount invalidates the old session. The 1,200 ms reveal deadline still runs from release, including time waiting for the import. The lazy entry and page error boundary remain available for ordinary direct entry and import failures. See the cancellation regression in `tests/primary-tab-swipe.browser.cjs` and the [A24 cold-launch measurements](../../docs/cold-start-tab-rendering-plan.md).
 

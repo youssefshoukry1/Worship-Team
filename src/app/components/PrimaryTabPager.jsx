@@ -14,19 +14,28 @@ import { createFeatureBoundary } from './DeferredFeature';
 
 const routes = ['/pray', '/bible_form', '/friends', '/normal_UserProfile'];
 const variants = ['cards', 'bible', 'friends', 'profile'];
-const bibleIndex = 1;
-let preparedBible;
-async function loadBible() {
-  const module = await import('../bible_form/page');
-  preparedBible = module.default;
-  return module;
-}
-const imports = [() => import('../pray/page'), loadBible, () => import('../friends/page'), () => import('../normal_UserProfile/page')];
-const loads = imports.map(load => { let pending; return () => pending || (pending = load().catch(error => { pending = null; throw error; })); });
+const imports = [
+  () => import('../pray/page'),
+  () => import('../bible_form/page'),
+  () => import('../friends/page'),
+  () => import('../normal_UserProfile/page'),
+];
+const resolvedViews = [];
+const loads = imports.map((load, index) => {
+  let pending;
+  return () => {
+    pending ??= load().then(module => {
+      resolvedViews[index] = module.default;
+      return module;
+    }).catch(error => {
+      pending = undefined;
+      throw error;
+    });
+    return pending;
+  };
+});
 // Pager preparation can update several times per route. Mounted pages still
 // receive their activity contexts and data updates directly.
-const LazyPrayer = lazy(loads[0]);
-let preparedPrayer;
 
 // Start loading the entry component while React hydrates the auth gate.
 // Only the actual entry route qualifies, never a prepared swipe neighbor.
@@ -34,7 +43,7 @@ if (typeof window !== 'undefined' && primaryTabIndex(location.pathname) === 0
     && ('ontouchstart' in window || navigator.maxTouchPoints > 0)) {
   try {
     if (localStorage.getItem('user_Taspe7_Token') && localStorage.getItem('user_Taspe7_Username')) {
-      void loads[0]().then(module => { preparedPrayer = module.default; }).catch(() => {});
+      void loads[0]().catch(() => {});
     }
   } catch { /* Storage may be unavailable. Use the normal route loader. */ }
 }
@@ -46,18 +55,15 @@ if (typeof window !== 'undefined' && primaryTabIndex(location.pathname) === 3) {
   } catch { /* Use the normal route loader when storage is unavailable. */ }
 }
 
-function PrayerEntry() {
-  // Keep the same component type for this mount, including cold-load fallback.
-  const [View] = useState(() => preparedPrayer || LazyPrayer);
-  return <View />;
-}
-const LazyBible = lazy(loads[bibleIndex]);
-function BibleEntry() {
-  const [View] = useState(() => preparedBible || LazyBible);
-  return <View />;
-}
-const entries = [PrayerEntry, BibleEntry, lazy(loads[2]), lazy(loads[3])];
-const pages = entries.map(View => memo(createFeatureBoundary(View, 'page')));
+const pages = loads.map((load, index) => {
+  const LazyView = lazy(load);
+  function TabEntry() {
+    // Keep one component identity for this mount, including a direct cold launch.
+    const [View] = useState(() => resolvedViews[index] || LazyView);
+    return <View />;
+  }
+  return memo(createFeatureBoundary(TabEntry, 'page'));
+});
 
 export function primaryTabIndex(pathname) {
   const path = pathname.replace(/\/index\.html\/?$/i, '').replace(/\/+$/, '');
@@ -246,9 +252,9 @@ export default function PrimaryTabPager({ index }) {
       const open = () => {
         if (session.current === active) setOpening(active.target);
       };
-      if (active.target === bibleIndex && !preparedBible) {
-        // Mount the resolved reader directly. A failed import uses the page's normal retry boundary.
-        void loads[bibleIndex]().then(open, open);
+      if (active.target !== 0 && !resolvedViews[active.target]) {
+        // Mount the resolved page directly. A failed import uses the page's normal retry boundary.
+        void loads[active.target]().then(open, open);
       } else open();
       timer = setTimeout(reveal, 1200);
       whenReady(active, reveal);
