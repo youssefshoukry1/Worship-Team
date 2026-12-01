@@ -1207,7 +1207,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                           </div>
                         ) : aiAnalysis.error ? (
                           <>
-                            <p role="alert" className="text-xs text-red-400 text-center py-3 whitespace-pre-line">{aiAnalysis.error}</p>
+                            <p role="alert" lang={language} dir="auto" className="text-xs text-red-400 text-center py-3">{t(aiAnalysis.error)}</p>
                             {aiAnalysis.isLimit && !isLogin && (
                               <div className="mt-2 flex justify-center">
                                 <button

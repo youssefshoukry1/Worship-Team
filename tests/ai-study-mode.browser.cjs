@@ -14,6 +14,25 @@ const journeyVerses = JSON.parse(fs.readFileSync(path.join(__dirname, '../public
   .map(verse => ({ ...verse, _id: `journey-${verse.verseNumber}`, translation: 'AVD' }));
 
 for (const engine of ['chromium', 'webkit']) {
+  test(`${engine}: provider demand uses a concise Arabic message in the Arabic reader`, async t => {
+    const { page, surface } = await reader(t, engine, { mode: 'list', platform: 'web', language: 'ar' });
+    await page.route('**/ai/analyze-verse', route => {
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+      return route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers })
+        : route.fulfill({ status: 503, headers, json: {
+          code: 'AI_PROVIDER_BUSY', message: 'Raw provider message', retryable: true, retryAfterSeconds: 10
+        } });
+    });
+    await surface.locator('[data-bible-verse]').first().click();
+    const card = page.locator('[data-bible-selection-panel]');
+    await card.getByRole('button', { name: 'ذكاء اصطناعي', exact: true }).click();
+    await card.getByRole('button', { name: 'تفسير', exact: true }).click();
+    const alert = card.getByRole('alert');
+    await alert.waitFor();
+    assert.equal(await alert.getAttribute('lang'), 'ar');
+    assert.equal(await alert.textContent(), 'هناك ضغط على خدمة الذكاء الاصطناعي. حاول بعد قليل.');
+  });
+
   test(`${engine}: AI responses and errors omit token balances and reset details`, async t => {
     const { page, surface, errors } = await reader(t, engine, { mode: 'list', platform: 'web', language: 'en' });
     let posts = 0;
@@ -39,7 +58,7 @@ for (const engine of ['chromium', 'webkit']) {
     await card.getByRole('alert').waitFor();
     assert.equal(await card.locator('[data-ai-token-balance]').count(), 0);
     assert.doesNotMatch(await card.textContent(), /1,500|14,000|Resets /);
-    assert.match(await card.getByRole('alert').textContent(), /التوكنز/);
+    assert.equal(await card.getByRole('alert').textContent(), 'Your remaining AI allowance is too low for this request. Try fewer verses.');
     assert.equal(posts, 2);
     assert.deepEqual(errors, []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

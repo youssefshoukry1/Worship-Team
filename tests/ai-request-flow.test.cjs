@@ -25,7 +25,7 @@ function fixture({ authenticated = false, profile = Promise.resolve(null) } = {}
         readAiStudyMode: () => 'normal', readCachedProfile: () => { state.profiles++; return profile; },
         prepareLocalAiOpening: async () => null, cancelLocalAiOpening: async () => {}, completeLocalAiRequest: async () => '',
         readAiResponseDiagrams: () => ({ journey: null, practicalFlow: null }),
-        readAiResponseError: error => ({ message: error.code || 'Older request failed', isLimit: false }),
+        readAiResponseError: error => ({ messageKey: error.code || 'aiErrorGeneral', isLimit: false }),
         axios: { post: (_url, body) => { const pending = deferred(); state.calls.push({ ...pending, body }); return pending.promise; } }
     };
     vm.runInNewContext(`${clear}\n${selection}\n${handler}\nglobalThis.api = { handleAiAnalysis, clearAiAnalysis, setBibleSelectedVerseIds };`, context);

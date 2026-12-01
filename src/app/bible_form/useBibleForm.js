@@ -985,8 +985,8 @@ export function useBibleForm({ isOpen, presentationActive, onClose, onPresent })
     } catch (err) {
       await cancelLocalAiOpening(requestUserId, openingReservation?.id);
       if (!isCurrent()) return;
-      const { message, isLimit } = readAiResponseError(err);
-      setAiAnalysis({ loading: false, type: analysisType, text: '', error: message, isLimit, quota: err.response?.data?.quota });
+      const { messageKey, isLimit } = readAiResponseError(err, { offline: globalThis.navigator?.onLine === false });
+      setAiAnalysis({ loading: false, type: analysisType, text: '', error: messageKey, isLimit, quota: err.response?.data?.quota });
     } finally {
       if (isCurrent()) aiRequestRef.current = null;
     }
