@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Download, Loader2, SlidersHorizontal, X } from 'lucide-react';
+import { Check, Download, Loader2, SlidersHorizontal } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import styles from './BibleSettings.module.css';
 import { createDeferredFeature } from '../components/DeferredFeature';
@@ -29,6 +29,7 @@ export default function BibleSettings({ ref, controller, containerRef, userId, c
   const openIntentRef = useRef(false);
   const pendingOpenRef = useRef(false);
   const panelId = useId();
+  const settingsLabel = language === 'ar' ? 'الإعدادات' : 'Settings';
   const pageActive = useTabPageActive();
   const {
     availableTranslations, downloadedTranslations, isDownloadingTranslation,
@@ -133,7 +134,7 @@ export default function BibleSettings({ ref, controller, containerRef, userId, c
       aria-expanded={isSettingsOpen}
       aria-controls={panelId}
       className="p-3 hover:bg-sky-500/20 text-white rounded-2xl transition-colors active:scale-90 group"
-      title={language === 'ar' ? 'الإعدادات' : 'Settings'}
+      title={settingsLabel}
     >
       <SlidersHorizontal className="w-5 h-5 group-hover:scale-110 transition-transform text-sky-400" />
     </button>
@@ -159,27 +160,13 @@ export default function BibleSettings({ ref, controller, containerRef, userId, c
             style={{ opacity: isSettingsOpen ? 1 : 0 }}
             id={panelId}
             role="dialog"
-            aria-labelledby={`${panelId}-title`}
+            aria-label={settingsLabel}
             aria-hidden={!isSettingsOpen || undefined}
             inert={!isSettingsOpen ? true : undefined}
             data-bible-settings
             className={`${styles.panel} absolute top-16 sm:top-20 left-2 sm:left-4 z-[52] w-[215px] sm:w-[245px] max-w-[62vw] max-h-[min(72vh,520px)] rounded-2xl sm:rounded-3xl border flex flex-col overflow-hidden border-white/10`}
             dir={language === 'ar' ? 'rtl' : 'ltr'}
           >
-            {/* Header */}
-            <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 shrink-0">
-              <span id={`${panelId}-title`} className="text-xs font-bold text-white tracking-wide">
-                {language === 'ar' ? 'الإعدادات' : 'Settings'}
-              </span>
-              <button
-                onClick={close}
-                className="w-6 h-6 rounded-full bg-white/5 hover:bg-white/10 text-white/60 hover:text-white flex items-center justify-center transition-colors active:scale-90"
-                title="Close"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
             {/* Scrollable Settings Content */}
             {hasOpened && <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5 hide-scrollbar">
               {children}

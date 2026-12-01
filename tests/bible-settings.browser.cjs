@@ -76,7 +76,7 @@ test('Live Session opens immediately and loads presentation tools on Create', as
   await settings.getByRole('alert').filter({ hasText: 'Test room unavailable' }).waitFor();
   assert.deepEqual(roomRequest, { dataShowId: 'reader-test-room' });
   assert.ok(chunkRequests > 0);
-  await settings.getByTitle('Close', { exact: true }).click();
+  await page.keyboard.press('Escape');
   assert.equal(await settings.locator('.bible-live-session-border').evaluate(node => getComputedStyle(node).animationName), 'none');
   assert.deepEqual(errors, []);
 });
@@ -163,7 +163,7 @@ for (const engine of ['chromium', 'webkit']) {
       assert.match(appearance.background, /^rgb\(/, 'panel background is opaque');
       assert.ok(appearance.left >= 0 && appearance.right <= 391 && appearance.bottom <= 844);
       assert.ok(['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(appearance.transform));
-      await panel.getByTitle('Close', { exact: true }).tap();
+      await page.touchscreen.tap(5, 320);
       await retained.waitFor({ state: 'hidden' });
       assert.equal(await retained.evaluate(node => node.__mountedProof), 'same-panel');
       assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
@@ -240,7 +240,7 @@ for (const engine of ['chromium', 'webkit']) {
     });
     assert.equal(state.direction, 'rtl'); assert.equal(state.transform, 'none'); assert.equal(state.animations, 0);
     assert.ok(state.left >= 0 && state.right <= 320 && state.bottom <= 568);
-    await panel.getByTitle('Close', { exact: true }).tap();
+    await page.keyboard.press('Escape');
     await surface.locator('[data-bible-settings]').waitFor({ state: 'hidden' });
     assert.deepEqual(errors, []);
   });
