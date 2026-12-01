@@ -644,6 +644,26 @@ test('a completed follow-up swipe waits for the preceding tab to commit', async 
   assert.equal(await page.evaluate(() => history.length), historyLength + 2);
 });
 
+test('a held second swipe moves the next pair before the finger lifts', async t => {
+  const { page } = await setup(t, 'chromium', { href: '/bible_form/' });
+  await panel(page, '/friends').locator('[data-preview-content]').first().waitFor({ state: 'attached' });
+  await drag(page, 310, 40);
+  await touch(page, 'touchstart', 310);
+  await touch(page, 'touchmove', 255);
+  await page.waitForURL(base + '/friends/');
+  await touch(page, 'touchmove', 65);
+  await frame(page);
+  const incoming = panel(page, '/normal_UserProfile');
+  const layout = await incoming.evaluate(node => ({
+    left: node.getBoundingClientRect().left, width: innerWidth,
+    panels: Array.from(node.parentElement.children, panel => [panel.dataset.tabIndex, panel.style.transform, panel.hasAttribute('data-swipe-moving')]),
+  }));
+  assert.ok(layout.left > 0 && layout.left < layout.width - 30, JSON.stringify(layout));
+  await touch(page, 'touchcancel', 65);
+  await page.locator('[data-tab-pager][data-swiping]').waitFor({ state: 'detached' });
+  assert.equal(new URL(page.url()).pathname, '/friends/');
+});
+
 test('Back during a committed swipe restores the preceding tab and its draft', async t => {
   const { page } = await setup(t, 'chromium');
   await page.locator('textarea').first().fill('Before Back');

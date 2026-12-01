@@ -88,6 +88,7 @@ export default function PrimaryTabPager({ index }) {
   const session = useRef(null);
   const indexRef = useRef(index);
   const cancelRef = useRef(null);
+  const continueSwipe = useRef(null);
   const [committedIndex, setCommittedIndex] = useState(null);
   const [views] = useState(() => routes.map(() => new Map()));
   const [visited] = useState(() => new Set());
@@ -101,6 +102,7 @@ export default function PrimaryTabPager({ index }) {
     indexRef.current = index;
     cancelRef.current?.(changedTab ? index : undefined);
     if (changedTab) window.scrollTo({ top: offsets.current.get(index) ?? 0, behavior: 'instant' });
+    if (changedTab) continueSwipe.current?.();
     const rememberScroll = () => {
       if (!session.current) offsets.current.set(index, window.scrollY);
     };
@@ -143,17 +145,20 @@ export default function PrimaryTabPager({ index }) {
   useEffect(() => {
     const root = rootRef.current;
     root.toggleAttribute('data-android-pager', enabled && Capacitor.getPlatform() === 'android');
-    let disposed = false, timer, deadline, queued, replayFrame;
+    let disposed = false, timer, deadline, queued;
     const clear = (committedTab) => {
       clearTimeout(timer); clearTimeout(deadline);
-      cancelAnimationFrame(replayFrame);
       const active = session.current;
       if (queued?.after !== committedTab) queued = null;
+      if (queued && active?.incoming.isConnected) {
+        queued.origin = active.direction * (active.width - active.amount);
+        queued.atCommit = queued.amount;
+      }
       active?.observer?.disconnect();
       session.current = null;
       if (active?.committed) window.dispatchEvent(new Event('taspe7:swipe-end'));
       if (!disposed && active) setOpening(null);
-      if (active) for (const panel of [active.source, active.incoming]) {
+      if (active) for (const panel of [active.source, active.incoming, active.trailing]) {
         if (!panel?.isConnected) continue;
         panel.style.removeProperty('transition');
         panel.style.removeProperty('will-change');
@@ -167,8 +172,8 @@ export default function PrimaryTabPager({ index }) {
       root.removeAttribute('data-settling');
       root.style.height = '';
       releaseNavigationWork();
-      replayQueuedSwipe();
     };
+    continueSwipe.current = replayQueuedSwipe;
     cancelRef.current = clear;
     const move = amount => {
       const active = session.current;
@@ -178,6 +183,7 @@ export default function PrimaryTabPager({ index }) {
       active.amount = amount;
       if (!active.preview) return;
       const offset = -active.direction * amount;
+      if (active.trailing) active.trailing.style.transform = `translate3d(${offset - active.direction * active.width}px,0,0)`;
       active.source.style.transform = `translate3d(${offset}px,0,0)`;
       active.incoming.style.transform = `translate3d(${active.direction * active.width + offset}px,0,0)`;
     };
@@ -192,7 +198,8 @@ export default function PrimaryTabPager({ index }) {
       offsets.current.set(indexRef.current, top);
       incoming.firstElementChild.style.marginTop = `-${offsets.current.get(target) || 0}px`;
       source.firstElementChild.style.marginTop = `${-top}px`;
-      for (const panel of [source, incoming]) {
+      if (active.trailing) active.trailing.firstElementChild.style.marginTop = `-${offsets.current.get(Number(active.trailing.dataset.tabIndex)) || 0}px`;
+      for (const panel of [source, incoming, active.trailing].filter(Boolean)) {
         panel.style.top = `${top}px`;
         panel.style.height = `${viewportHeight}px`;
         panel.style.willChange = 'transform';
@@ -240,8 +247,9 @@ export default function PrimaryTabPager({ index }) {
         const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 :
           swipeSettleDuration(completed, active.amount, active.width, velocity);
         root.setAttribute('data-settling', 'true');
-        for (const panel of [active.source, active.incoming]) panel.style.transition = `transform ${duration}ms cubic-bezier(.23,.875,.58,1)`;
+        for (const panel of [active.source, active.incoming, active.trailing].filter(Boolean)) panel.style.transition = `transform ${duration}ms cubic-bezier(.23,.875,.58,1)`;
         move(completed ? active.width : 0);
+        active.navigate = navigate;
         timer = setTimeout(completed ? navigate : clear, duration);
       };
       if (active.preview) { animate(); return; }
@@ -268,7 +276,7 @@ export default function PrimaryTabPager({ index }) {
       timer = setTimeout(reveal, 1200);
       whenReady(active, reveal);
     };
-    function beginTab(direction) {
+    function beginTab(direction, intent) {
       const target = indexRef.current + direction;
       if (!pages[target]) return false;
       const source = root.querySelector(`[data-tab-index="${indexRef.current}"]`);
@@ -277,6 +285,8 @@ export default function PrimaryTabPager({ index }) {
       const width = root.clientWidth;
       holdNavigationWork();
       const active = { direction, target, source, incoming, width, phase: 'dragging', preview: false, amount: 0 };
+      active.origin = intent ? -direction * intent.origin - intent.atCommit : 0;
+      if (intent && intent.previous !== target) active.trailing = root.querySelector(`[data-tab-index="${intent.previous}"]`);
       session.current = active;
       deadline = setTimeout(clear, 30000);
       root.setAttribute('data-swiping', 'true');
@@ -288,16 +298,20 @@ export default function PrimaryTabPager({ index }) {
     }
 
     function replayQueuedSwipe() {
-      // Resolve the next gesture from the tab that actually committed.
-      if (!queued?.release || session.current || indexRef.current !== queued.after) return;
+      if (!queued || session.current || indexRef.current !== queued.after) return;
       const intent = queued;
-      cancelAnimationFrame(replayFrame);
-      replayFrame = requestAnimationFrame(() => {
-        if (disposed || queued !== intent || session.current || indexRef.current !== intent.after) return;
-        queued = null;
-        if (intent.after === 3 && profileView() !== 'menu') return;
-        if (beginTab(intent.direction)) settle(true, intent.release);
-      });
+      queued = null;
+      if (intent.after === 3 && profileView() !== 'menu') return;
+      if (!beginTab(intent.direction, intent)) return;
+      const active = session.current;
+      if (!active.preview) {
+        // After an explicit second drag, show the destination shell while its view mounts.
+        active.observer?.disconnect();
+        setOpening(active.target);
+        prepareLayers(active);
+      }
+      move(active.origin + intent.amount);
+      if (intent.release) settle(true, intent.release);
     }
 
     let settingsGesture = false;
@@ -308,7 +322,11 @@ export default function PrimaryTabPager({ index }) {
         const active = session.current;
         if (active) {
           if (!active.committed || active.phase === 'waiting' || queued || !pages[active.target + direction]) return false;
-          queued = { after: active.target, direction };
+          const left = active.incoming.getBoundingClientRect().left - root.getBoundingClientRect().left;
+          queued = { after: active.target, previous: indexRef.current, direction, left, amount: 0 };
+          for (const panel of [active.source, active.incoming, active.trailing].filter(Boolean)) panel.style.transition = 'none';
+          move(active.width - active.direction * left);
+          if (active.phase === 'settling') void active.navigate();
           return true;
         }
         if (queued?.release) return false;
@@ -318,13 +336,19 @@ export default function PrimaryTabPager({ index }) {
         }
         return beginTab(direction);
       },
-      update: amount => { if (!queued) move(amount); },
+      update: amount => {
+        if (!queued) { move((session.current?.origin || 0) + amount); return; }
+        const active = session.current;
+        queued.amount = amount;
+        const travel = active.width - active.direction * (queued.left - queued.direction * amount);
+        move(Math.max(0, Math.min(active.width, travel)));
+      },
       finish: (completed, release) => {
         if (queued && !queued.release) {
           if (completed) {
             queued.release = release;
             replayQueuedSwipe();
-          } else queued = null;
+          } else { queued = null; move(session.current.width); }
           return;
         }
         if (!settingsGesture) settle(completed, release);
@@ -334,7 +358,7 @@ export default function PrimaryTabPager({ index }) {
       },
       cancel: () => {
         settingsGesture = false;
-        if (queued && !queued.release) queued = null;
+        if (queued && !queued.release) { queued = null; move(session.current.width); }
         else settle(false);
       },
     }) : () => {};
@@ -346,7 +370,7 @@ export default function PrimaryTabPager({ index }) {
     window.addEventListener('taspe7:tab-tap', onTabTap);
     window.addEventListener('popstate', clear);
     window.addEventListener('resize', clear, { passive: true });
-    return () => { remove(); clear(); disposed = true; window.removeEventListener('taspe7:tab-tap', onTabTap); window.removeEventListener('popstate', clear); cancelRef.current = null; window.removeEventListener('resize', clear); };
+    return () => { remove(); clear(); disposed = true; window.removeEventListener('taspe7:tab-tap', onTabTap); window.removeEventListener('popstate', clear); cancelRef.current = null; continueSwipe.current = null; window.removeEventListener('resize', clear); };
   }, [enabled, router]);
 
   // Drafts and active audio belong to the session, not a retained route tree.
