@@ -14,6 +14,66 @@ const fields = [
     ['resetHours', 'Allowance reset interval (hours)', 8760],
 ];
 
+function Activity({ token }) {
+    const [page, setPage] = useState(1);
+    const activity = useQuery({
+        queryKey: ['live-session-activity', token, page],
+        queryFn: () => controlApiRequest(token, '/presentation/admin/activity?page=' + page, {}, 'Live session activity'),
+        placeholderData: previous => previous,
+        retry: false,
+    });
+    const data = activity.data;
+    const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+    return <section className={card} aria-busy={activity.isFetching}>
+        <div className="flex items-start justify-between gap-3">
+            <div>
+                <h2 className="text-lg font-semibold">Session activity</h2>
+                <p className="mt-1 text-sm text-slate-400">Last {data?.windowDays ?? 30} days</p>
+            </div>
+            <button type="button" className={button} disabled={activity.isFetching} onClick={() => activity.refetch()}>Refresh</button>
+        </div>
+        {activity.isLoading && <div role="status" aria-label="Loading session activity" className="mt-4 grid grid-cols-3 gap-2 motion-safe:animate-pulse">
+            {[0, 1, 2].map(index => <div key={index} className="h-16 rounded-xl bg-slate-400/10" aria-hidden="true" />)}
+        </div>}
+        {activity.error && <p role="alert" className="mt-3 text-sm text-rose-300">{activity.error.message}</p>}
+        {data && <>
+            <dl className="mt-4 grid grid-cols-3 gap-2">
+                {[['Sessions created', data.roomsCreated], ['Accounts that created', data.creators], ['Accounts that joined', data.joiners]].map(([label, count]) =>
+                    <div key={label} className="rounded-xl border border-white/10 bg-black/20 p-3">
+                        <dt className="text-xs text-slate-400">{label}</dt>
+                        <dd className="mt-1 text-xl font-semibold tabular-nums text-white">{count.toLocaleString()}</dd>
+                    </div>)}
+            </dl>
+            <p className="mt-3 text-xs text-slate-400">Anonymous activity: {data.guestCreates.toLocaleString()} sessions created, {data.guestJoins.toLocaleString()} viewer connections.</p>
+            {data.people.length === 0 ? <p className="mt-4 text-sm text-slate-400">No account activity on this page.</p> :
+                <div className="mt-4 overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                        <thead className="border-b border-white/10 text-xs text-slate-400">
+                            <tr><th scope="col" className="py-2 pr-3">Account</th><th scope="col" className="px-2 text-right">Created</th>
+                                <th scope="col" className="px-2 text-right">Joined</th><th scope="col" className="pl-3">Last active</th></tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/10">{data.people.map(person =>
+                            <tr key={person.id}>
+                                <th scope="row" className="py-2 pr-3 font-medium">
+                                    {person.name || (person.username ? '@' + person.username : 'Unavailable account')}
+                                    {person.name && person.username && <span className="block text-xs font-normal text-slate-400">@{person.username}</span>}
+                                </th>
+                                <td className="px-2 text-right tabular-nums">{person.created}</td>
+                                <td className="px-2 text-right tabular-nums">{person.joined}</td>
+                                <td className="pl-3 text-xs text-slate-400"><time dateTime={person.lastActive}>{dateFormat.format(new Date(person.lastActive))}</time></td>
+                            </tr>)}</tbody>
+                    </table>
+                </div>}
+            {(page > 1 || data.totalPages > 1) && <div className="mt-4 flex items-center justify-between gap-2">
+                <button type="button" className={button} disabled={page === 1 || activity.isFetching} onClick={() => setPage(page - 1)}>Previous</button>
+                <span className="text-xs text-slate-400">Page {data.page} of {data.totalPages}</span>
+                <button type="button" className={button} disabled={page >= data.totalPages || activity.isFetching} onClick={() => setPage(page + 1)}>Next</button>
+            </div>}
+        </>}
+    </section>;
+}
+
 function Controls({ token }) {
     const client = useQueryClient();
     const [draft, setDraft] = useState(null);
@@ -38,6 +98,7 @@ function Controls({ token }) {
     const error = save.error || reset.error || users.error || policy.error;
 
     return <div className="space-y-5">
+        <Activity token={token} />
         <section className={card}>
             <h2 className="text-lg font-semibold">Session limits</h2>
             <p className="mt-1 text-sm text-slate-400">Set how many live minutes each account receives per reset window.</p>

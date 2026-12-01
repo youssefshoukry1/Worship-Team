@@ -105,6 +105,12 @@ export function usePresentation(dataShowId, role = 'controller') {
             import('socket.io-client').then(({ io }) => {
                 if (cancelled) return;
                 socket = io(SOCKET_URL, {
+                    auth: callback => {
+                        let liveSessionToken = null;
+                        try { liveSessionToken = localStorage.getItem('user_Taspe7_Token'); }
+                        catch { /* Storage may be blocked on a public display. */ }
+                        callback({ liveSessionToken });
+                    },
                     transports: ['polling', 'websocket'],
                     tryAllTransports: true,
                     reconnectionAttempts: Infinity,
