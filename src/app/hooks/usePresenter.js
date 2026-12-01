@@ -22,7 +22,7 @@ const API_ROOT = getApiBaseUrl();
 // Shared by Hymns and the Bible presentation workspace.
 export function usePresentationControls({
   selectedLyricsHymn, setSelectedLyricsHymn, showChords, setShowChords,
-  allHymns, isBiblePage = false, displayRef,
+  allHymns, isBiblePage = false, displayRef, liveSessionForm,
 }) {
   const pageActive = useTabPageActive();
   const queryClient = useQueryClient();
@@ -56,8 +56,12 @@ export function usePresentationControls({
 
   // ── Live Presentation (Socket.io) ──────────────────────────────────
   const [dataShowId, setDataShowId] = useState('');
-  const [dataShowIdInput, setDataShowIdInput] = useState('');
-  const [showSessionPanel, setShowSessionPanel] = useState(false);
+  const [roomName, setRoomName] = useState('');
+  const [panelOpen, setPanelOpen] = useState(false);
+  const {
+    dataShowIdInput = roomName, setDataShowIdInput = setRoomName,
+    showSessionPanel = panelOpen, setShowSessionPanel = setPanelOpen,
+  } = liveSessionForm || {};
   const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
   const [createSessionError, setCreateSessionError] = useState('');
   const [isCreatingSession, setIsCreatingSession] = useState(false);

@@ -51,11 +51,11 @@ export function createDeferredFeature(load, label, { inline = false } = {}) {
     retry = () => { this.setState({ View: lazy(load), error: null }); };
 
     render() {
-      const { onLoadClose, ...props } = this.props;
+      const { onLoadClose, loadingFallback, ...props } = this.props;
       const { View, error } = this.state;
       const status = <FeatureStatus label={label} error={error} retry={this.retry} close={onLoadClose} inline={inline} />;
       if (error) return status;
-      return <Suspense fallback={status}><View {...props} /></Suspense>;
+      return <Suspense fallback={loadingFallback === undefined ? status : loadingFallback}><View {...props} /></Suspense>;
     }
   };
 }

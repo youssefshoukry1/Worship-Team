@@ -48,8 +48,33 @@ test('Profile loads only the opened record list and keeps its cached pages on re
   assert.deepEqual(reads, []);
   assert.equal(requestedJs.has(chunks.records), false);
   assert.equal(requestedJs.has(chunks.crop), false);
-  await profile.getByRole('button', { name: /^Notes/ }).click();
+  let releaseChunk;
+  let releaseRecords;
+  const chunkGate = new Promise(resolve => { releaseChunk = resolve; });
+  const recordsGate = new Promise(resolve => { releaseRecords = resolve; });
+  await page.route(url => url.pathname.endsWith('/' + chunks.records), async route => {
+    await chunkGate;
+    await route.fallback();
+  });
+  await page.route(url => url.pathname.endsWith('/profile-bible/notes') && !url.searchParams.has('cursor'), async route => {
+    await recordsGate;
+    await route.fallback();
+  });
+  try {
+    await profile.getByRole('button', { name: /^Notes/ }).click();
+    const placeholders = profile.locator('[data-profile-records-skeleton]');
+    await profile.locator('[data-profile-settings-skeleton="notes"]').waitFor();
+    await placeholders.waitFor();
+    assert.equal(await profile.getByText(/^Loading Bible records/).count(), 0);
+    releaseChunk();
+    await profile.locator('[data-profile-settings-skeleton="notes"]').waitFor({ state: 'detached' });
+    await placeholders.waitFor();
+  } finally {
+    releaseChunk();
+    releaseRecords();
+  }
   await profile.getByText('Note record 1', { exact: true }).waitFor();
+  await profile.locator('[data-profile-records-skeleton]').waitFor({ state: 'detached' });
   assert.deepEqual(reads, [{ kind: 'notes', cursor: null }]);
   assert.equal(requestedJs.has(chunks.records), true);
   assert.equal(requestedJs.has(chunks.crop), false);

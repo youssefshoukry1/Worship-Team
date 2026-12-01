@@ -12,6 +12,8 @@ import { showToast } from '../components/ToastContainer';
 import { createProfileBiblePages } from '../components/profile/profileBiblePages';
 import { ProfileBibleFooter, ProfileBibleList } from '../components/profile/ProfileBibleList';
 
+import { BibleRecordCardsSkeleton } from './ProfileSettingsSkeleton';
+
 const API_URL = getApiBaseUrl();
 
 let recordDateFormatter;
@@ -285,13 +287,16 @@ export default function ProfileBibleCollection({ kind, userId: user_id, token: i
                 ))}
             </div>
         </div>
-        {records.ready && records.total === 0 && !records.error ? (
+        {!records.ready && !records.error ? <BibleRecordCardsSkeleton highlights={highlights}
+            label={t(highlights ? 'bibleHighlights' : 'bibleNotes')} /> : records.total === 0 && !records.error ? (
             <div className="flex flex-col items-center justify-center p-12 text-center text-slate-500 rounded-3xl border border-white/5 bg-white/[0.02]">
                 {highlights ? <Sparkles className="w-10 h-10 mb-3 opacity-20" /> : <Book className="w-10 h-10 mb-3 opacity-20" />}
                 <p className="text-xs font-semibold">{t(highlights ? 'noBibleHighlightsYet' : 'noBibleNotesYet')}</p>
             </div>
         ) : <ProfileBibleList active={pageActive} state={records} store={collection} render={highlights ? renderHighlight : renderNote} />}
-        <ProfileBibleFooter store={collection} state={records} active={pageActive} language={language} />
+        {(records.ready || records.error) && <ProfileBibleFooter store={collection} state={records} active={pageActive} language={language}
+            loadingFallback={records.nextCursor && <BibleRecordCardsSkeleton highlights={highlights} count={1}
+                label={t(highlights ? 'bibleHighlights' : 'bibleNotes')} />} />}
             {/* Note Write Modal */}
             <AnimatePresence>
                 {noteModalConfig && (

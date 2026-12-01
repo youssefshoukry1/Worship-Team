@@ -3,10 +3,12 @@ import { navigateDocumentFallback } from '../utils/appNavigation';
 import { Loader2, Mic, MicOff, Radio, Tv2, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
-export function LiveSessionButton({ presenter, id }) {
+export function LiveSessionButton({ presenter, id, withinBibleSettings = false }) {
   const { t } = useLanguage();
   const { dataShowId, isCreatingSession, isConnected, showSessionPanel, setShowSessionPanel } = presenter;
-  const pendingLabel = isCreatingSession ? 'Creating...' : dataShowId && !isConnected ? 'Connecting...' : null;
+  const showsCreateStatus = isCreatingSession && !(withinBibleSettings && showSessionPanel);
+  const pendingLabel = showsCreateStatus ? 'Creating...' : dataShowId && !isConnected ? 'Connecting...' : null;
+  const borderAnimation = isConnected ? 'animate-border-spin-fast' : 'animate-border-spin-slow';
   return (
     <div id={id} className="relative">
       <div className={`relative p-[1px] rounded-full overflow-hidden transition-all duration-300
@@ -15,7 +17,7 @@ export function LiveSessionButton({ presenter, id }) {
           : 'shadow-[0_0_15px_rgba(255,255,255,0.02)]'}`}
       >
         {/* Animated looping gradient background */}
-        <div className={`absolute -inset-[100%] pointer-events-none z-0 ${isConnected ? 'animate-border-spin-fast' : 'animate-border-spin-slow'}`}
+        <div className={`absolute -inset-[100%] pointer-events-none z-0 ${withinBibleSettings ? 'bible-live-session-border' : ''} ${borderAnimation}`}
           style={{
             background: isConnected
               ? 'conic-gradient(from 0deg, transparent 0deg, transparent 120deg, rgba(255,255,255,0.45) 180deg, #fff 240deg, rgba(255,255,255,0.45) 300deg, transparent 360deg)'
@@ -47,7 +49,7 @@ export function LiveSessionPanel({ presenter, compact = false }) {
   const {
     showSessionPanel, dataShowId, setDataShowId, dataShowIdInput, setDataShowIdInput,
     handleCreateSession, handleJoinSession, createSessionError, isCreatingSession, isJoiningSession,
-    toggleAudio, isAudioActive, clearDisplay,
+    toggleAudio, isAudioActive, clearDisplay, isRestoringSession,
   } = presenter;
 
   if (!showSessionPanel) return null;
@@ -56,19 +58,19 @@ export function LiveSessionPanel({ presenter, compact = false }) {
       {!compact && <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Presentation Room</p>}
       <div className={compact ? "flex flex-col gap-1.5" : "flex flex-col sm:flex-row gap-2"}>
         <input
-          disabled={isCreatingSession}
+          disabled={isCreatingSession || isJoiningSession || isRestoringSession}
           type="text"
           value={dataShowIdInput}
           onChange={e => setDataShowIdInput(e.target.value)}
           aria-label="Room name"
           placeholder={compact ? "Room name" : 'e.g. "sunday-01"'}
           className={compact ? "w-full rounded-lg border border-transparent bg-white/5 px-2 py-1.5 text-xs text-white outline-none focus:bg-white/10" : "flex-1 bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-sky-400 placeholder:text-gray-600 w-full"}
-          onKeyDown={e => { if (e.key === 'Enter') handleJoinSession(); }}
+          onKeyDown={e => { if (e.key === 'Enter' && !isCreatingSession && !isJoiningSession && !isRestoringSession) handleJoinSession(); }}
         />
         <div className="flex gap-2">
           <button
             onClick={handleCreateSession}
-            disabled={isCreatingSession || isJoiningSession || !!dataShowId}
+            disabled={isCreatingSession || isJoiningSession || isRestoringSession || !!dataShowId}
             className={compact ? "flex flex-1 items-center justify-center gap-1 rounded-lg bg-sky-500 py-1.5 text-xs font-bold text-white disabled:opacity-50" : "flex items-center justify-center gap-2 flex-1 sm:flex-none px-4 py-2 bg-sky-500 hover:bg-sky-400 disabled:bg-sky-500/50 disabled:cursor-not-allowed rounded-xl text-sm font-bold transition-all whitespace-nowrap"}
           >
             {isCreatingSession ? (
@@ -80,13 +82,14 @@ export function LiveSessionPanel({ presenter, compact = false }) {
           </button>
           <button
             onClick={handleJoinSession}
-            disabled={isJoiningSession || isCreatingSession}
+            disabled={isJoiningSession || isCreatingSession || isRestoringSession}
             className={compact ? "flex-1 rounded-lg border border-white/10 bg-white/5 py-1.5 text-xs font-bold text-white disabled:opacity-50" : "flex-1 sm:flex-none px-4 py-2 bg-indigo-500 hover:bg-indigo-400 disabled:bg-indigo-500/50 disabled:cursor-not-allowed rounded-xl text-sm font-bold transition-all whitespace-nowrap"}
           >
-            Join
+            {isJoiningSession ? 'Joining...' : 'Join'}
           </button>
         </div>
       </div>
+      {isRestoringSession && <p role="status" className="text-xs text-slate-400">Restoring session?</p>}
       {createSessionError && <p role="alert" className="mt-2 text-sm text-red-300">{createSessionError}</p>}
       {dataShowId && (
         <div className={compact ? "grid grid-cols-3 gap-1 [&>a]:px-0 [&>button]:px-0 [&>*]:py-1.5 [&>*]:flex-col [&>*]:gap-1 [&>*]:bg-white/5 [&>*]:border-white/10 [&>*]:text-[10px]" : "mt-4 flex flex-col sm:flex-row flex-wrap gap-2"}>

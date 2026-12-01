@@ -26,6 +26,7 @@ import { readProfileSummary, refreshProfileSummary, saveProfileSummary } from '.
 import { invalidateProfile, readCachedProfile, writeCachedProfile } from '../utils/profileCache';
 
 import ProfileOwnerMenu from './ProfileOwnerMenu';
+import ProfileSettingsSkeleton, { ProfileEditorSkeleton } from './ProfileSettingsSkeleton';
 import { createDeferredFeature } from '../components/DeferredFeature';
 
 const ProfileBibleSettings = createDeferredFeature(() => import('./ProfileBibleSettings'), 'Bible settings', { inline: true });
@@ -345,8 +346,9 @@ function OwnerProfile({ profileUserId }) {
                 ) : (
                     <div data-preview-content="profile">
                         {needsDetails ? <ProfileBibleCollection key={currentView} kind={currentView}
-                            userId={user_id} token={isLogin} pageActive={pageActive} collectionCache={collectionCache} onLoadClose={returnFromSettings} />
-                            : <ProfileBibleSettings userId={user_id} token={isLogin} pageActive={pageActive} onLoadClose={returnFromSettings} />}
+                            userId={user_id} token={isLogin} pageActive={pageActive} collectionCache={collectionCache} loadingFallback={<ProfileSettingsSkeleton view={currentView} />} onLoadClose={returnFromSettings} />
+                            : <ProfileBibleSettings userId={user_id} token={isLogin} pageActive={pageActive}
+                                loadingFallback={<ProfileSettingsSkeleton view="bible-settings" />} onLoadClose={returnFromSettings} />}
                     </div>
                 )}
             {isViewingPhoto && profileAvatarSrc && <ProfilePhotoViewer src={profileAvatarSrc} onError={markProfileAvatarFailed}
@@ -378,9 +380,11 @@ function OwnerProfile({ profileUserId }) {
                             </div>
             </ProfilePhotoViewer>}
             {photoToCrop && <ProfilePhotoCropper photoToCrop={photoToCrop} uploadProfilePhoto={uploadProfilePhoto}
+                loadingFallback={<ProfileEditorSkeleton label={t('changePhoto')} photo onClose={() => setPhotoToCrop(null)} />}
                 uploading={isUploadingProfilePhoto} onClose={() => setPhotoToCrop(null)} onLoadClose={() => setPhotoToCrop(null)}
                 onUploaded={() => setIsViewingPhoto(false)} />}
             {editModal && <ProfileIdentityEditor editType={editModal} profile={profile} updateHeader={updateHeader}
+                loadingFallback={<ProfileEditorSkeleton label={t(editModal === 'name' ? 'editName' : 'editUsername')} onClose={() => setEditModal(null)} />}
                 initialValue={(editModal === 'name' ? profile?.user?.Name : profile?.user?.username) || ''}
                 onClose={() => setEditModal(null)} onLoadClose={() => setEditModal(null)} />}
         </ProfileLayout>

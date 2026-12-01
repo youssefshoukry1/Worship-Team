@@ -36,6 +36,70 @@ test('a cached chapter opens before presentation and reuses its rendered verses 
   assert.deepEqual(errors, []);
 });
 
+test('Live Session opens immediately and loads presentation tools on Create', async t => {
+  const { page, surface, errors } = await reader(t, 'chromium', { passage: verses.slice(0, 8) });
+  const settings = surface.locator('[data-bible-settings]');
+  await surface.getByTitle('Settings', { exact: true }).click();
+  await settings.getByText('AI response mode', { exact: true }).waitFor();
+  const room = settings.getByRole('textbox', { name: 'Room name' });
+
+  let releaseChunks;
+  const gate = new Promise(resolve => { releaseChunks = resolve; });
+  let chunkRequests = 0;
+  await page.route('**/_next/static/chunks/*.js', async route => {
+    chunkRequests++;
+    await gate;
+    await route.fallback();
+  });
+  let roomRequest;
+  await page.route('**/api/presentation/create', route => {
+    roomRequest = route.request().postDataJSON();
+    return route.fulfill({
+      status: 400,
+      json: { error: 'Test room unavailable' },
+      headers: { 'access-control-allow-origin': '*' },
+    });
+  });
+
+  try {
+    await settings.getByRole('button', { name: /live session/i }).click();
+    await room.fill('reader-test-room');
+    assert.equal(chunkRequests, 0);
+    await settings.getByRole('button', { name: 'Create', exact: true }).click();
+    await settings.getByRole('button', { name: 'Creating...', exact: true }).waitFor();
+    assert.equal(await room.inputValue(), 'reader-test-room');
+    assert.equal(await page.getByText('Loading presentation?').count(), 0);
+    assert.equal(roomRequest, undefined);
+  } finally {
+    releaseChunks();
+  }
+  await settings.getByRole('alert').filter({ hasText: 'Test room unavailable' }).waitFor();
+  assert.deepEqual(roomRequest, { dataShowId: 'reader-test-room' });
+  assert.ok(chunkRequests > 0);
+  await settings.getByTitle('Close', { exact: true }).click();
+  assert.equal(await settings.locator('.bible-live-session-border').evaluate(node => getComputedStyle(node).animationName), 'none');
+  assert.deepEqual(errors, []);
+});
+
+test('opening Live Session checks a saved room only when the form opens', async t => {
+  const { page, surface } = await reader(t, 'chromium', { passage: verses.slice(0, 8) });
+  let roomChecks = 0;
+  await page.route('**/presentation/check/saved-reader-room', route => {
+    roomChecks++;
+    return route.fulfill({
+      json: { exists: false }, headers: { 'access-control-allow-origin': '*' },
+    });
+  });
+  await page.evaluate(() => localStorage.setItem('myLivePresentationId', 'saved-reader-room'));
+  await surface.getByTitle('Settings', { exact: true }).click();
+  assert.equal(roomChecks, 0);
+  const settings = surface.locator('[data-bible-settings]');
+  await settings.getByRole('button', { name: /live session/i }).click();
+  await settings.getByRole('textbox', { name: 'Room name' }).waitFor();
+  await page.waitForFunction(() => !localStorage.getItem('myLivePresentationId'));
+  assert.equal(roomChecks, 1);
+});
+
 test('typing a note and comparing a selected verse leave the long chapter render alone', async t => {
   const { page, surface, errors } = await reader(t, 'chromium');
   await surface.locator('[data-bible-verse]').first().click();

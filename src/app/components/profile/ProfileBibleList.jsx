@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 
 const copy = {
-    en: ['Load 10 more', 'Retry', 'Loading…', 'Offline', 'All records shown', 'Could not load records'],
-    de: ['10 weitere laden', 'Erneut versuchen', 'Wird geladen…', 'Offline', 'Alle Einträge angezeigt', 'Einträge konnten nicht geladen werden'],
-    ar: ['عرض ١٠ سجلات أخرى', 'إعادة المحاولة', 'جارٍ التحميل…', 'دون اتصال', 'تم عرض جميع السجلات', 'تعذّر تحميل السجلات'],
+    en: ['Load 10 more', 'Retry', 'Offline', 'All records shown', 'Could not load records'],
+    de: ['10 weitere laden', 'Erneut versuchen', 'Offline', 'Alle Einträge angezeigt', 'Einträge konnten nicht geladen werden'],
+    ar: ['عرض ١٠ سجلات أخرى', 'إعادة المحاولة', 'دون اتصال', 'تم عرض جميع السجلات', 'تعذّر تحميل السجلات'],
 };
 
 export function ProfileBibleList({ store, state, render, active }) {
@@ -35,9 +35,9 @@ export function ProfileBibleList({ store, state, render, active }) {
     </div>;
 }
 
-export function ProfileBibleFooter({ store, state, active, language }) {
+export function ProfileBibleFooter({ store, state, active, language, loadingFallback }) {
     const ref = useRef(null);
-    const [more, retry, loading, offline, end, failed] = copy[language] || copy.en;
+    const [more, retry, offline, end, failed] = copy[language] || copy.en;
     useEffect(() => {
         if (!active || !state.nextCursor || state.busy || state.error || !ref.current) return;
         let previous = window.scrollY;
@@ -68,10 +68,11 @@ export function ProfileBibleFooter({ store, state, active, language }) {
             window.removeEventListener('scroll', nearEnd);
         };
     }, [store, active, state.nextCursor, state.busy, state.error]);
+    if (state.busy) return loadingFallback || null;
     return <div ref={ref} className="py-3 text-center text-xs text-slate-400">
-        <span role="status">{state.busy ? loading : state.error ? (state.offline ? offline : failed) :
+        <span role="status">{state.error ? (state.offline ? offline : failed) :
             state.offline ? offline : state.ready && state.items.length > 0 && !state.nextCursor ? end : ''}</span>
-        {(state.error || state.nextCursor) && <button type="button" disabled={state.busy}
+        {(state.error || state.nextCursor) && <button type="button"
             className="min-h-11 px-4 text-sky-400" onClick={() => store.load(state.error ? state.error === 'more' : true)}>
             {state.error ? retry : more}
         </button>}

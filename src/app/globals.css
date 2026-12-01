@@ -653,6 +653,17 @@ html[data-bible-page]::-webkit-scrollbar { display: none; }
   animation: border-spin 8s linear infinite;
 }
 
+[data-bible-settings][data-state="closed"] .bible-live-session-border,
+[data-tab-active="false"] .bible-live-session-border {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bible-live-session-border {
+    animation: none;
+  }
+}
+
 /* ── Live Session Premium Entrance Animations ── */
 
 @keyframes live-session-intro {
