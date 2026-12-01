@@ -1259,7 +1259,11 @@ test('failed delivery acknowledgements replay after reload without duplicate tex
       const index = await persisted();
       assert.equal(index.guestPrays.filter(p => p._id === 'received-retry-audio').length, 1);
       assert.equal(index.recordings['received-retry-audio'].length, 1);
-      if (round === 0) { await page.waitForTimeout(100); await page.reload(); }
+      if (round === 0) {
+        await page.waitForTimeout(100);
+        await page.reload();
+        await page.getByRole('button', { name: /^Prayer Circle/ }).click();
+      }
     }
     await page.waitForTimeout(100); assert.ok(acknowledgements >= 2);
   } finally { await context.close(); }

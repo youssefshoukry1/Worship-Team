@@ -4,14 +4,12 @@ import { affectsPeoplePage, projectRequestRows } from './friendRequestRows';
 export { affectsPeoplePage } from './friendRequestRows';
 
 export const peopleStores = new Map();
-const handledEvents = new WeakSet();
+export const PEOPLE_PAGES_INVALIDATED = 'taspe7:people-pages-invalidated';
 
 export function invalidatePeoplePages(token) {
   for (const entry of peopleStores.values()) if (entry.token === token) entry.store.invalidate();
 }
 export function handlePeoplePush(event, token, userId) {
-  if (handledEvents.has(event)) return;
-  handledEvents.add(event);
   invalidateTabRead(friendsSummaryKey(token, userId));
   const change = event.detail?.friendChange;
   for (const entry of peopleStores.values()) {
@@ -27,4 +25,5 @@ export function handlePeoplePush(event, token, userId) {
       entry.store.setItems(items => items.filter(person => person._id !== change.person._id));
     }
   }
+  window.dispatchEvent(new CustomEvent(PEOPLE_PAGES_INVALIDATED, { detail: event.detail }));
 }

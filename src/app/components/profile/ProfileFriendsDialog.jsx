@@ -51,13 +51,14 @@ function PeopleList({ kind, query, profileUserId, token, userId, onClose }) {
   const ar = language === 'ar';
   const [ready, setReady] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setReady(true), 200); return () => clearTimeout(timer); }, []);
-  const remote = usePeoplePage(`testimonies/profile/${profileUserId}/friends?kind=${kind}&q=${encodeURIComponent(query)}`, token, userId, ready && String(profileUserId) !== String(userId), false);
-  const local = useLocalFriends(token, userId, query, ready && String(profileUserId) === String(userId));
-  const page = String(profileUserId) === String(userId) ? { ...local, items: local.items.map(person => ({ ...person, relationship: 'friends' })) } : remote;
+  const isLocal = String(profileUserId) === String(userId);
+  const remote = usePeoplePage(`testimonies/profile/${profileUserId}/friends?kind=${kind}&q=${encodeURIComponent(query)}`, token, userId, ready && !isLocal, false, !isLocal);
+  const local = useLocalFriends(token, userId, query, ready && isLocal, { readList: isLocal });
+  const page = isLocal ? { ...local, items: local.items.map(person => ({ ...person, relationship: 'friends' })) } : remote;
   return <div className={styles.results} aria-busy={page.loading}>
     <ul className={styles.people}>{page.items.map(person => <Person key={`${person._id}:${person.relationship}`} person={person} token={token} userId={userId} onClose={onClose} />)}</ul>
     {!page.loading && page.ready && !page.error && !page.items.length && <p className={styles.message}>{query ? (ar ? 'لم يتم العثور على أصدقاء مطابقين.' : 'No matching friends.') : kind === 'mutual' ? (ar ? 'لا يوجد أصدقاء مشتركون بعد.' : 'No mutual friends yet.') : (ar ? 'لا يوجد أصدقاء لعرضهم بعد.' : 'No friends to show yet.')}</p>}
-    {String(profileUserId) === String(userId) && <FriendDirectoryStatus page={local} />}
+    {isLocal && <FriendDirectoryStatus page={local} />}
     <PeoplePager page={page} active={ready} />
   </div>;
 }

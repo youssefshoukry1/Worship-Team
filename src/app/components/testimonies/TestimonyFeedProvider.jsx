@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { UserContext } from '../../context/User_Context';
 import { getApiBaseUrl } from '../../utils/apiBase';
@@ -13,11 +13,22 @@ import { useFriendDirectorySession } from '../../utils/friendDirectory/useLocalF
 import { handlePeoplePush } from '../../utils/peoplePageCache';
 import { profileNotesStorage } from './profileNotesStorage';
 
-const FeedContext = createContext(null);
 const StoresContext = createContext(null);
-export const useTestimonyFeed = (includeState = true) => useContext(includeState ? FeedContext : StoresContext);
+const noSubscription = () => () => {};
+export const useTestimonyStores = () => useContext(StoresContext);
 export const useNoteReactorsStore = () => useContext(StoresContext)?.reactors;
 export const useProfileNotesStore = () => useContext(StoresContext)?.profiles;
+
+export function useTestimonyFeedState(store, active) {
+  const snapshot = useCallback(() => store?.getSnapshot() ?? null, [store]);
+  return useSyncExternalStore(active && store ? store.subscribe : noSubscription, snapshot, snapshot);
+}
+
+export function useTestimonyBadge() {
+  const store = useTestimonyStores()?.store;
+  const snapshot = useCallback(() => store?.getSnapshot().hasUnseen ?? false, [store]);
+  return useSyncExternalStore(store?.subscribe ?? noSubscription, snapshot, snapshot);
+}
 
 function Session({ token, userId, children }) {
   useFriendDirectorySession(token, userId);
@@ -29,7 +40,6 @@ function Session({ token, userId, children }) {
     storage: typeof window !== 'undefined' ? window.localStorage : null }));
   const [reactors] = useState(() => createNoteReactorsStore({ userId, request: (path, options) => testimonyRequest(token, path, options), storage: typeof window !== 'undefined' ? window.localStorage : null }));
   const [profiles] = useState(() => createProfileNotesStore({ userId, request: (path, options) => testimonyRequest(token, path, options), storage: profileNotesStorage(userId) }));
-  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   useEffect(() => {
     store.activate();
     reactors.activate();
@@ -111,9 +121,17 @@ function Session({ token, userId, children }) {
   }, [store, reactors, profiles, token, userId]);
   useEffect(() => {
     // Warm only the most recent own note, never every friend's list or archive.
-    const ownNote = state.items.find(item => String(item.author?._id) === String(userId));
-    if (ownNote) reactors.prime(ownNote);
-  }, [reactors, state.items, userId]);
+    let lastItems;
+    const prime = () => {
+      const { items } = store.getSnapshot();
+      if (lastItems === items) return;
+      lastItems = items;
+      const ownNote = items.find(item => String(item.author?._id) === String(userId));
+      if (ownNote) reactors.prime(ownNote);
+    };
+    prime();
+    return store.subscribe(prime);
+  }, [reactors, store, userId]);
   useLayoutEffect(() => {
     const update = () => store.setFeedVisible(isFriendsPage && document.visibilityState === 'visible');
     update();
@@ -121,13 +139,12 @@ function Session({ token, userId, children }) {
     return () => document.removeEventListener('visibilitychange', update);
   }, [store, isFriendsPage]);
   const stores = useMemo(() => ({ store, reactors, profiles }), [store, reactors, profiles]);
-  const feed = useMemo(() => ({ ...stores, state }), [stores, state]);
-  return <StoresContext.Provider value={stores}><FeedContext.Provider value={feed}>{children}</FeedContext.Provider></StoresContext.Provider>;
+  return <StoresContext.Provider value={stores}>{children}</StoresContext.Provider>;
 }
 
 export default function TestimonyFeedProvider({ children }) {
   const { isLogin, user_id } = useContext(UserContext);
   const pathname = usePathname();
   const isDisplay = pathname?.replace(/\/(?:index\.html)?$/, '') === '/presentation/display';
-  return isLogin && user_id && !isDisplay ? <Session key={`${user_id}:${isLogin}`} token={isLogin} userId={user_id}>{children}</Session> : <FeedContext.Provider value={null}>{children}</FeedContext.Provider>;
+  return isLogin && user_id && !isDisplay ? <Session key={`${user_id}:${isLogin}`} token={isLogin} userId={user_id}>{children}</Session> : children;
 }

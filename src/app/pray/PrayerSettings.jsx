@@ -4,7 +4,7 @@ import { EyeOff } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { MyPraysBackup } from './PrayRecordings';
 import privacyStyles from './PrayerBackup.module.css';
-export default function PrayerSettings({ pageRef, prayList, token, userId, onRestored }) {
+export default function PrayerSettings({ pageRef, getPrayTime, token, userId, onRestored }) {
     const { language } = useLanguage();
     const [privacy, setPrivacy] = useState({ enabled: false, strength: 2 });
     const pending = useRef(null);
@@ -57,7 +57,7 @@ export default function PrayerSettings({ pageRef, prayList, token, userId, onRes
                                         </label>}
                                     </div>
                                 }
-                                prayTime={prayList}
+                                getPrayTime={getPrayTime}
                                 token={token}
                                 userId={userId}
                                 onRestored={onRestored}

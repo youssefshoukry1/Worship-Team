@@ -274,7 +274,7 @@ export function SavedPrayRecordings({ prayId, recordings, getBlockLabel, onChang
 }
 
 /** Backup / restore settings dropdown menu with multi-account support. */
-export function MyPraysBackup({ prayTime, token, userId, onRestored, privacySettings }) {
+export function MyPraysBackup({ getPrayTime, token, userId, onRestored, privacySettings }) {
     const pageActive = useTabPageActive();
     const { t, language } = useLanguage();
     const lastBackupKey = `my_prays_last_backup_${userId}`;
@@ -465,7 +465,7 @@ export function MyPraysBackup({ prayTime, token, userId, onRestored, privacySett
             const accessToken = await getDriveAccessToken(token, emailToUse);
             setProgress(5);
             setStatus('Packing prayers and recordings...');
-            const bytes = await buildMyPraysZip(prayTime || [], (ratio) => setProgress(5 + Math.round(ratio * 40)));
+            const bytes = await buildMyPraysZip(getPrayTime(), (ratio) => setProgress(5 + Math.round(ratio * 40)));
             setStatus('Preparing Drive folder...');
             const folderId = await ensureDriveFolder(accessToken, BACKUP_FOLDER);
             setProgress(50);

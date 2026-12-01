@@ -1,34 +1,35 @@
 'use client';
 
-import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Loader2, LockKeyhole, Plus, RefreshCw } from 'lucide-react';
 import { UserContext } from '../../context/User_Context';
-import ProfileRailCards from './ProfileRailCards';
+import NoteRailCards from './NoteRailCards';
 import TestimonyCard from './TestimonyCard';
 import TestimonyComposer from './TestimonyComposer';
 import TestimonyReader from './TestimonyReader';
 import { NOTE_ACTIVE_MESSAGE, testimonyRequest } from './testimonyApi';
 import { showToast } from '../ToastContainer';
 import styles from './testimonies.module.css';
-import { useTestimonyFeed } from './TestimonyFeedProvider';
+import { useTestimonyFeedState, useTestimonyStores } from './TestimonyFeedProvider';
 import { useTabPageActive } from '../TabPageActivity';
 import { useLanguage } from '../../context/LanguageContext';
 
 const EMPTY_PROFILE = { items: [], loading: false };
 
-function Board({ token, userId, username, profilePhoto, profileUserId, onProfileLoad, profileAccess, onLoadingChange }) {
+function Board({ token, userId, username, profilePhoto, profileUserId, onProfileLoad, profileAccess, manageProfile }) {
   const { t } = useLanguage();
   const pageActive = useTabPageActive();
   const isFeed = !profileUserId;
   const ownProfile = String(profileUserId) === String(userId);
-  const shared = useTestimonyFeed(!profileUserId);
+  const shared = useTestimonyStores();
   const feedStore = shared?.store;
+  const feedState = useTestimonyFeedState(isFeed ? feedStore : null, pageActive);
   const isSharedFeed = isFeed && Boolean(feedStore);
   const profileStore = shared?.profiles;
   const subscribeProfile = useCallback(listener => profileUserId ? profileStore.subscribe(profileUserId, listener) : () => {}, [profileStore, profileUserId]);
   const profileSnapshot = useCallback(() => profileUserId ? profileStore.getSnapshot(profileUserId) : EMPTY_PROFILE, [profileStore, profileUserId]);
   const profile = useSyncExternalStore(subscribeProfile, profileSnapshot, profileSnapshot);
-  const data = isSharedFeed ? shared.state : profile;
+  const data = isSharedFeed ? feedState : profile;
   const { loading, loadingMore, error } = data;
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState(null);
@@ -42,7 +43,7 @@ function Board({ token, userId, username, profilePhoto, profileUserId, onProfile
     document.addEventListener('visibilitychange', refresh);
     return () => { clearTimeout(initial); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
   }, [pageActive]);
-  const now = isSharedFeed ? shared.state.now : localNow;
+  const now = isSharedFeed ? feedState.now : localNow;
   const opener = useRef(null);
   const notificationRequest = useRef(null);
   const load = useCallback((cursor = null) => {
@@ -50,17 +51,17 @@ function Board({ token, userId, username, profilePhoto, profileUserId, onProfile
     return cursor ? profileStore.loadMore(profileUserId) : profileStore.ensure(profileUserId, { force: true });
   }, [isSharedFeed, feedStore, profileStore, profileUserId]);
   useEffect(() => {
-    if (profileUserId) void profileStore.ensure(profileUserId);
-  }, [profileStore, profileUserId]);
+    if (manageProfile && profileUserId) void profileStore.ensure(profileUserId);
+  }, [manageProfile, profileStore, profileUserId]);
   useEffect(() => {
     if (!profileUserId) return;
-    onLoadingChange?.(profile.checking);
     if (profile.ready) onProfileLoad?.(profile);
-  }, [profile, profileUserId, onProfileLoad, onLoadingChange]);
+  }, [profile, profileUserId, onProfileLoad]);
 
   useEffect(() => {
+    if (!pageActive) return;
     const received = event => {
-      if (!pageActive || String(event.detail?.authorId) !== String(userId) || document.visibilityState !== 'visible') return;
+      if (String(event.detail?.authorId) !== String(userId) || document.visibilityState !== 'visible') return;
       if (event.detail.title) setNotice(event.detail.title);
       if (isSharedFeed && !event.detail.testimonyId) load();
     };
@@ -151,23 +152,36 @@ function Board({ token, userId, username, profilePhoto, profileUserId, onProfile
   };
 
   const [rail, setRail] = useState(null);
-  const renderCard = (item, index) => <TestimonyCard key={item._id} item={item} index={index} isFeed={isFeed} now={displayNow} unread={isFeed && String(item.author._id) !== String(userId) && !feedStore?.isSeen(item._id)} hideAuthor={!isFeed && ownProfile} onRead={(item, trigger) => {
-            feedStore?.markSeen(item._id, item);
-            opener.current = trigger;
-            trigger.focus({ preventScroll: true });
-            setModal({ type: 'read', id: item._id });
-          }} />;
+  const feedPosition = useRef({ id: null, offset: 0 });
+  const readPosition = useCallback(() => isFeed ? feedPosition.current : profileStore.railPosition(profileUserId),
+    [isFeed, profileStore, profileUserId]);
+  const savePosition = useCallback((id, offset) => {
+    const position = readPosition();
+    position.id = id;
+    position.offset = offset;
+  }, [readPosition]);
+  const read = useCallback((item, trigger) => {
+    feedStore?.markSeen(item._id, item);
+    opener.current = trigger;
+    trigger.focus({ preventScroll: true });
+    setModal({ type: 'read', id: item._id });
+  }, [feedStore]);
+  const renderCard = (item, index) => <TestimonyCard key={item._id} item={item} index={index} isFeed={isFeed} now={displayNow}
+    unread={isFeed && String(item.author._id) !== String(userId) && !feedStore?.isSeen(item._id)} hideAuthor={!isFeed && ownProfile} onRead={read}
+    measure={isFeed || pageActive} />;
+  const windowed = !isFeed || visibleItems.length > 12;
 
   return <>
     <section className={styles.board} aria-label={isFeed ? 'Friends highlights' : 'Profile testimony highlights'}>
-      {restricted ? <div className={styles.lockedTestimonies}><LockKeyhole size={18} /><div><strong>Shared with friends</strong><p>Become friends to read each other’s testimonies.</p></div></div> : <div ref={isFeed ? undefined : setRail} data-page-swipe={ownProfile ? 'at-edge' : undefined} data-loaded-notes={visibleItems.length} className={styles.noteRail} data-testid="testimony-cards">
+      {restricted ? <div className={styles.lockedTestimonies}><LockKeyhole size={18} /><div><strong>Shared with friends</strong><p>Become friends to read each other’s testimonies.</p></div></div> : <div ref={windowed ? setRail : undefined} data-page-swipe={ownProfile ? 'at-edge' : undefined} data-loaded-notes={visibleItems.length} className={styles.noteRail} data-testid="testimony-cards">
         {(isFeed || ownProfile) && <div className={styles.miniCard}>
           <button type="button" className={styles.createNote} disabled={loading || !publishing} aria-disabled={!canPublish} onClick={create} aria-label={t('shareYourTestimony')} title={canPublish ? t('shareYourTestimony') : publishing?.canPublish === false ? NOTE_ACTIVE_MESSAGE : 'Checking availability…'}><Plus size={24} strokeWidth={1.4} /><span className={styles.noteLines} aria-hidden="true" /></button>
           <span className={styles.createCaption}>{publishing?.canPublish === false && !canPublish ? t('noteActive') : t('shareANote')}</span>
         </div>}
         {loading && !data.items.length ? <div className={styles.loadingNotes} aria-label="Loading testimonies" role="status"><span /><span /></div>
-          : isFeed ? visibleItems.map(renderCard) : <ProfileRailCards rail={rail} items={visibleItems} leading={ownProfile}
-            position={profileStore.railPosition(profileUserId)} renderCard={renderCard} />}
+          : windowed ? <NoteRailCards rail={rail} items={visibleItems} leading={isFeed || ownProfile}
+            readPosition={readPosition} savePosition={savePosition}
+            active={pageActive} renderCard={renderCard} /> : visibleItems.map(renderCard)}
         {!loading && !error && !visibleItems.length && !isFeed && !ownProfile && <p className={styles.emptyNotes}>No shared testimonies yet.</p>}
         {(!error || ownProfile) && data.nextCursor && <button type="button" className={styles.moreNotes} disabled={loading || loadingMore} onClick={() => load(data.nextCursor)}>{loadingMore ? <Loader2 size={17} className={styles.spin} /> : <Plus size={17} />}<span>More</span></button>}
       </div>}
@@ -179,8 +193,8 @@ function Board({ token, userId, username, profilePhoto, profileUserId, onProfile
   </>;
 }
 
-export default function TestimonyBoard({ profileUserId, onProfileLoad, profileAccess, onLoadingChange }) {
+export default memo(function TestimonyBoard({ profileUserId, onProfileLoad, profileAccess, manageProfile = true }) {
   const { isLogin, user_id, username, profilePhoto, profilePhotoPreview } = useContext(UserContext);
   if (!isLogin || !user_id) return null;
-  return <Board key={`${user_id}:${isLogin}:${profileUserId || 'feed'}`} token={isLogin} userId={user_id} username={username} profilePhoto={profilePhotoPreview || profilePhoto} profileUserId={profileUserId} onProfileLoad={onProfileLoad} profileAccess={profileAccess} onLoadingChange={onLoadingChange} />;
-}
+  return <Board key={`${user_id}:${isLogin}:${profileUserId || 'feed'}`} token={isLogin} userId={user_id} username={username} profilePhoto={profilePhotoPreview || profilePhoto} profileUserId={profileUserId} onProfileLoad={onProfileLoad} profileAccess={profileAccess} manageProfile={manageProfile} />;
+});

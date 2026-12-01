@@ -286,7 +286,7 @@ for (const engine of ['webkit', 'chromium']) {
   test(`${engine}: swipes can start on the center navigation link without selecting that link`, async t => {
     const { page, errors } = await setup(t, engine);
     const selector = 'nav[aria-label="Primary navigation"] a[href^="/friends"]';
-    await touch(page, 'touchstart', 195, 800, { selector });
+    await touch(page, 'touchstart', 330, 800, { selector });
     await touch(page, 'touchmove', 55, 800); await frame(page);
     assert.equal(await page.locator('[data-tab-pager]').getAttribute('data-swiping'), 'true');
     await touch(page, 'touchend', 55, 800);
@@ -296,14 +296,13 @@ for (const engine of ['webkit', 'chromium']) {
   });
 }
 
-test('Android restores card backdrops after a cancelled swipe and phone web keeps them throughout', async t => {
+test('Android restores the reader backdrop after a cancelled swipe and phone web keeps it throughout', async t => {
   for (const platform of ['android', 'web']) {
-    const { page } = await setup(t, 'chromium', { platform, href: '/friends/' });
-    const card = panel(page, '/normal_UserProfile').getByTestId('profile-header-card');
-    await page.locator('nav a[href^="/normal_UserProfile"]').click();
-    await page.waitForURL(base + '/normal_UserProfile/');
-    await card.getByText('iOS Tester', { exact: true }).waitFor();
-    const backdrop = () => card.evaluate(node => getComputedStyle(node).backdropFilter);
+    const { page } = await setup(t, 'chromium', { platform, href: '/bible_form/' });
+    const reader = panel(page, '/bible_form').locator('.app-reading-surface');
+    await reader.waitFor();
+    await panel(page, '/pray').locator('[data-prayer-editor]').waitFor({ state: 'attached' });
+    const backdrop = () => reader.evaluate(node => getComputedStyle(node).backdropFilter);
     const atRest = await backdrop();
     assert.notEqual(atRest, 'none');
     await touch(page, 'touchstart', 80);
@@ -620,6 +619,31 @@ test('a different bottom tab takes the highlight from an accepted swipe', async 
   assert.equal(await page.evaluate(() => history.length), length + 1);
 });
 
+test('a completed follow-up swipe waits for the preceding tab to commit', async t => {
+  const { page } = await setup(t, 'chromium', { href: '/bible_form/', deferIdle: true });
+  const historyLength = await page.evaluate(() => {
+    const worker = navigator.serviceWorker;
+    const controller = worker.controller;
+    Object.defineProperty(worker, 'controller', { configurable: true, value: null });
+    worker.register = () => new Promise(() => {});
+    window.releaseTabWorker = () => {
+      Object.defineProperty(worker, 'controller', { configurable: true, value: controller });
+      worker.dispatchEvent(new Event('controllerchange'));
+    };
+    return history.length;
+  });
+
+  await drag(page, 310, 40);
+  await page.locator('[data-tab-pager][data-settling]').waitFor();
+  await drag(page, 310, 40);
+  assert.equal(new URL(page.url()).pathname, '/bible_form/');
+  assert.equal(await panel(page, '/friends').getAttribute('data-tab-active'), 'false');
+
+  await page.evaluate(() => window.releaseTabWorker());
+  await page.waitForURL(base + '/normal_UserProfile/');
+  assert.equal(await page.evaluate(() => history.length), historyLength + 2);
+});
+
 test('Back during a committed swipe restores the preceding tab and its draft', async t => {
   const { page } = await setup(t, 'chromium');
   await page.locator('textarea').first().fill('Before Back');
@@ -648,6 +672,33 @@ test('packaged Pray opens with APIs unavailable and a swipe round trip preserves
   assert.equal(await draft.inputValue(), 'Offline draft');
   assert.equal(await page.locator('nav a[aria-current="page"]').getAttribute('href'), '/pray/');
   assert.equal(await page.evaluate(() => !!document.activeElement.closest('[inert]')), false);
+});
+
+test('the Pray editor accepts a save while native startup still holds history', async t => {
+  const { page } = await setup(t, 'chromium', {
+    platform: 'android', waitForPrayReads: false,
+    beforeNavigate: page => page.addInitScript(() => {
+      const pending = new Promise(resolve => { window.releasePrayHistory = resolve; });
+      window.waslaBeforeReveal = () => pending;
+    }),
+  });
+  const pray = panel(page, '/pray');
+  const editor = pray.locator('textarea[data-prayer-editor]');
+  await editor.waitFor({ state: 'attached' });
+  assert.equal(await pray.locator('[data-loaded-prayers]').count(), 0);
+  const text = 'Saved while the journal is still waiting';
+  await editor.evaluate((node, text) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(node, text);
+    node.dispatchEvent(new Event('input', { bubbles: true }));
+  }, text);
+  await pray.getByRole('button', { name: 'Save Note', exact: true }).evaluate(node => node.click());
+  assert.equal(await editor.inputValue(), '');
+  assert.equal(await pray.locator('[data-loaded-prayers]').count(), 0);
+  assert.equal(await page.evaluate(() => (window.__launchSignals || []).length), 0);
+
+  await page.evaluate(() => window.releasePrayHistory());
+  await pray.getByText(text, { exact: true }).waitFor();
+  assert.equal(await pray.getByText(text, { exact: true }).count(), 1);
 });
 
 test('a second signed-in account starts with its own Friends view and Profile identity', async t => {

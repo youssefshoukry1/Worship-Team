@@ -36,6 +36,7 @@ async function setup(t, mobile) {
     if (path.includes('/friendship/')) return reply({ relationship: 'friends' });
     if (path.includes('/testimonies/profile/')) return reply({ user: { _id: path.split('/profile/')[1], Name: 'Viewer', username: 'viewer' }, stats: { friends: 25, mutualFriends: 25 }, items: [], activeNotes: [], manifest: [], notesVersion: 1, relationship: 'friends', canViewTestimonies: true });
     if (path.endsWith('/my-profile')) return reply({ user: { _id: A, Name: 'Viewer', username: 'viewer', role: 'USER' } });
+    if (path.endsWith('/profile-summary')) return reply({ user: { _id: A, Name: 'Viewer', username: 'viewer', role: 'USER' }, counts: { notes: 0, highlights: 0 } });
     if (path.endsWith('/testimonies')) return reply({ items: [], activeNotes: [], publishing: { canPublish: true }, nextCursor: null });
     return reply({ items: [], changes: [], friends: [], incoming: [], outgoing: [], users: [], data: [] });
   });

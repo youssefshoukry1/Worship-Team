@@ -19,10 +19,10 @@ import { useTabPageActive } from '../components/TabPageActivity';
 
 const API_ROOT = getApiBaseUrl();
 
-// Shared presentation controls keep the Bible reader on its own page.
-export function usePresenter({
+// Shared by Hymns and the Bible presentation workspace.
+export function usePresentationControls({
   selectedLyricsHymn, setSelectedLyricsHymn, showChords, setShowChords,
-  allHymns, isBiblePage = false, onCloseBible,
+  allHymns, isBiblePage = false, displayRef,
 }) {
   const pageActive = useTabPageActive();
   const queryClient = useQueryClient();
@@ -184,8 +184,9 @@ export function usePresenter({
   }, [showDataShow]);
 
   const LOCAL_CHANNEL = 'taspe_presenter';
-  const localDisplayRef = React.useRef(null);
-  useEffect(() => { if (pageActive) return prepareLocalDisplay(); }, [pageActive]);
+  const defaultDisplayRef = React.useRef(null);
+  const localDisplayRef = displayRef || defaultDisplayRef;
+  useEffect(() => { if (pageActive && !isBiblePage) return prepareLocalDisplay(); }, [pageActive, isBiblePage]);
 
   const broadcastLocalSettings = React.useCallback((settings) => {
     const ch = new BroadcastChannel(LOCAL_CHANNEL);
@@ -525,7 +526,7 @@ export function usePresenter({
 
   /** Bible: same slide pipeline as hymn lyrics (one slide per verse). */
   const openBiblePresentation = React.useCallback(
-    ({ bookName, chapter, verses, startIndex = 0 }) => {
+    ({ bookName, chapter, verses, startIndex = 0, openDisplay = true }) => {
       if (!bookName || chapter == null || !verses?.length) return;
       const safeIdx = Math.min(Math.max(0, startIndex), verses.length - 1);
       const lyrics = verses.map((v) => ({
@@ -546,19 +547,116 @@ export function usePresenter({
       setShowDataShow(true);
       setShowBibleModal(false);
 
-      if (typeof window !== 'undefined' && window.innerWidth >= 640) {
+      if (openDisplay && typeof window !== 'undefined' && window.innerWidth >= 640) {
         openLocalDisplay(localDisplayRef);
       }
     },
-    [t, setSelectedLyricsHymn, setShowChords]
+    [t, setSelectedLyricsHymn, setShowChords, localDisplayRef]
   );
 
-  const bibleController = useBibleForm({
-    isOpen: isBiblePage || showBibleModal,
-    presentationActive: showDataShow && desktopSearchType === 'bible',
-    onClose: () => isBiblePage ? onCloseBible?.() : setShowBibleModal(false),
-    onPresent: openBiblePresentation,
-  });
+  // ── Presentation Hymn Search States & Effect ──────────────────────
+  const [presetSearchQuery, setPresetSearchQuery] = useState('');
+  const [presetSearchResults, setPresetSearchResults] = useState([]);
+  const [isSearchingPreset, setIsSearchingPreset] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = presetSearchQuery.trim();
+    if (!showDataShow || !query) {
+      setPresetSearchResults(prev => prev.length ? [] : prev);
+      setIsSearchingPreset(false);
+      return () => controller.abort();
+    }
+    const delayDebounceFn = setTimeout(async () => {
+      setIsSearchingPreset(true);
+      try {
+        let results;
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          try {
+            const API_BASE = 'https://waslaapi.duckdns.org/api/hymns';
+            const response = await axios.get(`${API_BASE}/search?limit=15&q=${encodeURIComponent(query)}`, { signal: controller.signal });
+            if (Array.isArray(response.data)) results = response.data;
+          } catch { /* Fall back to the downloaded hymns if online search fails. */ }
+        }
+        if (!results) {
+          const hymns = allHymns ?? await queryClient.fetchQuery(downloadedHymnsQueryOptions);
+          results = await selectLocalHymns(hymns, { query, presentation: true, signal: controller.signal });
+        }
+        if (!controller.signal.aborted) setPresetSearchResults(results);
+      } catch (error) {
+        if (!controller.signal.aborted) console.error('Presentation search error:', error);
+      } finally {
+        if (!controller.signal.aborted) setIsSearchingPreset(false);
+      }
+    }, 400);
+    return () => { controller.abort(); clearTimeout(delayDebounceFn); };
+  }, [presetSearchQuery, allHymns, showDataShow, queryClient]);
+
+  return {
+    broadcastLocalSlide,
+    clearDisplay,
+    dataShowActiveBg,
+    dataShowBackgrounds,
+    dataShowBlackout,
+    dataShowFontScale,
+    dataShowId,
+    dataShowIdInput,
+    dataShowIndex,
+    dataShowSlides,
+    decreaseFontSize,
+    desktopSearchType,
+    handleCreateSession,
+    handleDeleteBackground,
+    handleJoinSession,
+    handleReset,
+    handleSelectBackground,
+    handleSetDesktopSearchType,
+    handleUploadBackground,
+    increaseFontSize,
+    isAudioActive,
+    isConnected,
+    createSessionError, isCreatingSession,
+    isJoiningSession,
+    isSearchingPreset,
+    localDisplayRef,
+    presentationViewport,
+    presetSearchQuery,
+    presetSearchResults,
+    selectedLyricsHymn,
+    biblePickTick,
+    setBiblePickTick,
+    setDataShowId,
+    setDataShowIdInput,
+    setDataShowIndex,
+    setPresetSearchQuery,
+    setPresetSearchResults,
+    setSelectedLyricsHymn,
+    setSessionExpiresAt,
+    setShowBgSelector,
+    setShowDataShow,
+    setShowQuickSettings,
+    showBgSelector,
+    showChords,
+    showQuickSettings,
+    thumbContainerRef,
+    toggleAudio,
+    toggleBlackout,
+    showDataShow,
+    showBibleModal,
+    setShowBibleModal,
+    openPresentation,
+    openBiblePresentation,
+    showSessionPanel,
+    setShowSessionPanel,
+    sessionExpiresAt
+  };
+}
+
+
+export function usePresenterBible(controls, bibleController) {
+  const { t } = useLanguage();
+  const { showDataShow, desktopSearchType, selectedLyricsHymn,
+    setSelectedLyricsHymn, setDataShowIndex, biblePickTick } = controls;
   const {
     bibleSearchQuery,
     setBibleSearchQuery,
@@ -605,45 +703,9 @@ export function usePresenter({
     }
   }, [showDataShow, desktopSearchType, bibleModalBook, bibleModalChapter, bibleModalVerses, selectedLyricsHymn, setSelectedLyricsHymn, biblePickTick, t]);
 
-  // ── Presentation Hymn Search States & Effect ──────────────────────
-  const [presetSearchQuery, setPresetSearchQuery] = useState('');
-  const [presetSearchResults, setPresetSearchResults] = useState([]);
-  const [isSearchingPreset, setIsSearchingPreset] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const query = presetSearchQuery.trim();
-    if (!showDataShow || !query) {
-      setPresetSearchResults(prev => prev.length ? [] : prev);
-      setIsSearchingPreset(false);
-      return () => controller.abort();
-    }
-    const delayDebounceFn = setTimeout(async () => {
-      setIsSearchingPreset(true);
-      try {
-        let results;
-        if (typeof navigator === 'undefined' || navigator.onLine) {
-          try {
-            const API_BASE = 'https://waslaapi.duckdns.org/api/hymns';
-            const response = await axios.get(`${API_BASE}/search?limit=15&q=${encodeURIComponent(query)}`, { signal: controller.signal });
-            if (Array.isArray(response.data)) results = response.data;
-          } catch { /* Fall back to the downloaded hymns if online search fails. */ }
-        }
-        if (!results) {
-          const hymns = allHymns ?? await queryClient.fetchQuery(downloadedHymnsQueryOptions);
-          results = await selectLocalHymns(hymns, { query, presentation: true, signal: controller.signal });
-        }
-        if (!controller.signal.aborted) setPresetSearchResults(results);
-      } catch (error) {
-        if (!controller.signal.aborted) console.error('Presentation search error:', error);
-      } finally {
-        if (!controller.signal.aborted) setIsSearchingPreset(false);
-      }
-    }, 400);
-    return () => { controller.abort(); clearTimeout(delayDebounceFn); };
-  }, [presetSearchQuery, allHymns, showDataShow, queryClient]);
-
   return {
+    ...controls,
+    bibleController,
     bibleModalBook,
     bibleModalBooks,
     bibleModalChapter,
@@ -651,66 +713,22 @@ export function usePresenter({
     biblePickerOpen,
     bibleSearchQuery,
     bibleSearchResults,
-    broadcastLocalSlide,
-    clearDisplay,
-    dataShowActiveBg,
-    dataShowBackgrounds,
-    dataShowBlackout,
-    dataShowFontScale,
-    dataShowId,
-    dataShowIdInput,
-    dataShowIndex,
-    dataShowSlides,
-    decreaseFontSize,
-    desktopSearchType,
-    handleCreateSession,
-    handleDeleteBackground,
-    handleJoinSession,
-    handleReset,
-    handleSelectBackground,
-    handleSetDesktopSearchType,
-    handleUploadBackground,
-    increaseFontSize,
-    isAudioActive,
-    isConnected,
-    createSessionError, isCreatingSession,
-    isJoiningSession,
-    isSearchingPreset,
-    localDisplayRef,
     presentBibleFromSearchHit,
-    presentationViewport,
-    presetSearchQuery,
-    presetSearchResults,
-    selectedLyricsHymn,
     setBibleModalBook,
     setBibleModalChapter,
-    setBiblePickTick,
     setBiblePickerOpen,
     setBibleSearchQuery,
     setBibleSearchResults,
-    setDataShowId,
-    setDataShowIdInput,
-    setDataShowIndex,
-    setPresetSearchQuery,
-    setPresetSearchResults,
-    setSelectedLyricsHymn,
-    setSessionExpiresAt,
-    setShowBgSelector,
-    setShowDataShow,
-    setShowQuickSettings,
-    showBgSelector,
-    showChords,
-    showQuickSettings,
-    thumbContainerRef,
-    toggleAudio,
-    toggleBlackout,
-    showDataShow,
-    showBibleModal,
-    setShowBibleModal,
-    bibleController,
-    openPresentation,
-    showSessionPanel,
-    setShowSessionPanel,
-    sessionExpiresAt
   };
+}
+
+export function usePresenter(options) {
+  const controls = usePresentationControls(options);
+  const bibleController = useBibleForm({
+    isOpen: controls.showBibleModal,
+    presentationActive: controls.showDataShow && controls.desktopSearchType === 'bible',
+    onClose: () => controls.setShowBibleModal(false),
+    onPresent: controls.openBiblePresentation,
+  });
+  return usePresenterBible(controls, bibleController);
 }

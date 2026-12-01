@@ -1,5 +1,5 @@
 'use client';
-import { useContext, useEffect, useState } from 'react';
+import { memo, useContext, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Check, EyeOff, Share2, SlidersHorizontal, X } from 'lucide-react';
 import { useTabPageActive } from '../components/TabPageActivity';
@@ -41,7 +41,7 @@ function releaseEditorOnKeyboardDismiss() {
     return () => window.removeEventListener('resize', resized);
 }
 
-export default function PrayerComposer({ onSaved }) {
+export default memo(function PrayerComposer({ onSaved }) {
     const { user_id: userId } = useContext(UserContext);
     const { t } = useLanguage();
     const pageActive = useTabPageActive();
@@ -258,4 +258,4 @@ export default function PrayerComposer({ onSaved }) {
         {isShareOpen !== null && <PrayerSharePicker isShareOpen={pageActive && isShareOpen} onClose={() => setIsShareOpen(false)} onSelect={handleSelectShareUser}
             selectedShareUser={selectedShareUser} />}
     </>;
-}
+});

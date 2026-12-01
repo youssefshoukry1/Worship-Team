@@ -20,7 +20,8 @@ The first directory preparation needs a connection. Partial saved results are us
 
 | Frontend file | Responsibility |
 | --- | --- |
-| `src/app/friends/page.jsx` | Tabs, requests, discovery, optimistic actions, totals, notification targets |
+| `src/app/friends/page.jsx`, `FriendRequestSections.jsx`, `MyFriendsSection.jsx`, `FriendsSearch.jsx` | Tab selection, visible people lists, relationship actions and discovery |
+| `src/app/friends/useFriendsSummary.js`, `useFriendNotification.js` | Count refresh, return to a previously opened friend and targeted notification lookup |
 | `src/app/friends/FriendWindow.jsx` | Viewport-sized My Friends rendering, focus retention and direct jumps to a saved person |
 | `src/app/utils/useFriendActions.js`, `src/app/utils/peoplePageCache.js` | Per-person pending operations, confirmed relationship updates and cache invalidation |
 | `src/app/utils/friendDirectory/store.js` | Directory synchronization, normalized search index, completeness, removals, stale-response protection |
@@ -32,7 +33,7 @@ The first directory preparation needs a connection. Partial saved results are us
 | `src/app/utils/friendshipActions.js` | Targeted relationship checks and mutations, including local removal rollback |
 | `src/app/components/profile/ProfileStats.jsx`, `ProfileFriendsDialog.jsx`, `FriendshipControls.jsx` | Profile counts, people dialogs and add/cancel/accept/remove controls |
 | `src/app/pray/PrayerSharePicker.jsx` | Local friend selection and explicit online discovery |
-| `src/app/components/testimonies/TestimonyFeedProvider.jsx` | Owns the logged-in directory session alongside note stores; relays authenticated connection/access events |
+| `src/app/components/testimonies/TestimonyFeedProvider.jsx`, `NoteRailCards.jsx` | Authenticated note and directory lifecycle, badge subscription and windowed note rail |
 | `src/app/context/User_Context.jsx` | Logout event and account lifecycle |
 
 | Backend file | Responsibility |
@@ -147,6 +148,10 @@ The note provider hosts the authenticated connection and relays directory resume
 Friend notifications can open the relevant tab and locate a person outside the visible ten rows. Directory membership must never be used as permission to expose an anonymous prayer sender; prayer identity/anonymous handling remains owned by the prayer data flow.
 
 ## 8. Performance boundaries
+
+The authenticated session owns friendship push invalidation. Active lists refresh after invalidation while hidden sections keep their cached data. Requests and discovery can read the membership index without sorting the whole directory. Tests with 10,000 records observed zero full-list sorts during background publication and one when the list was read.
+
+The bottom-nav dot subscribes to a boolean. The active Friends board reads feed content separately. A feed above 12 notes mounts a scroll window using the same card layout as Profile. In the 100-note mobile browser fixture, six cards mounted initially. The backend cursors, offline note expiration and unread pins continue to apply to the entire downloaded feed.
 
 Thousands of small identities are reasonable for this design; thousands of mounted cards or eagerly fetched photos are not. Directory preparation uses 200-record batches, while cards are exposed in batches of ten. Only visible/loaded people use the existing avatar behavior. Offline name search scans the normalized lightweight index once per query; it makes no disk read or network request per keystroke.
 

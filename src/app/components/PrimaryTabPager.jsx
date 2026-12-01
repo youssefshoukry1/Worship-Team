@@ -14,6 +14,11 @@ import { createFeatureBoundary } from './DeferredFeature';
 
 const routes = ['/pray', '/bible_form', '/friends', '/normal_UserProfile'];
 const variants = ['cards', 'bible', 'friends', 'profile'];
+const previewNames = ['pray', 'bible', 'friends', 'profile'];
+const previewSelectors = previewNames.map(name => {
+  const selector = `[data-preview-content="${name}"]`;
+  return name === 'profile' ? `${selector}, [data-preview-content="profile-menu"]` : selector;
+});
 const imports = [
   () => import('../pray/page'),
   () => import('../bible_form/page'),
@@ -62,7 +67,7 @@ const pages = loads.map((load, index) => {
     const [View] = useState(() => resolvedViews[index] || LazyView);
     return <View />;
   }
-  return memo(createFeatureBoundary(TabEntry, 'page'));
+  return memo(createFeatureBoundary(TabEntry, 'page', { preview: previewNames[index] }));
 });
 
 export function primaryTabIndex(pathname) {
@@ -94,7 +99,7 @@ export default function PrimaryTabPager({ index }) {
     const changedTab = indexRef.current !== index;
     visited.add(index);
     indexRef.current = index;
-    cancelRef.current?.();
+    cancelRef.current?.(changedTab ? index : undefined);
     if (changedTab) window.scrollTo({ top: offsets.current.get(index) ?? 0, behavior: 'instant' });
     const rememberScroll = () => {
       if (!session.current) offsets.current.set(index, window.scrollY);
@@ -138,10 +143,12 @@ export default function PrimaryTabPager({ index }) {
   useEffect(() => {
     const root = rootRef.current;
     root.toggleAttribute('data-android-pager', enabled && Capacitor.getPlatform() === 'android');
-    let disposed = false, timer, deadline;
-    const clear = () => {
+    let disposed = false, timer, deadline, queued, replayFrame;
+    const clear = (committedTab) => {
       clearTimeout(timer); clearTimeout(deadline);
+      cancelAnimationFrame(replayFrame);
       const active = session.current;
+      if (queued?.after !== committedTab) queued = null;
       active?.observer?.disconnect();
       session.current = null;
       if (active?.committed) window.dispatchEvent(new Event('taspe7:swipe-end'));
@@ -160,6 +167,7 @@ export default function PrimaryTabPager({ index }) {
       root.removeAttribute('data-settling');
       root.style.height = '';
       releaseNavigationWork();
+      replayQueuedSwipe();
     };
     cancelRef.current = clear;
     const move = amount => {
@@ -194,7 +202,7 @@ export default function PrimaryTabPager({ index }) {
     };
     const whenReady = (active, callback) => {
       active.observer?.disconnect();
-      const hasContent = () => active.incoming.querySelector('[data-preview-content], [role="alert"]');
+      const hasContent = () => active.incoming.querySelector(previewSelectors[active.target]);
       if (hasContent()) { callback(); return; }
       const check = () => {
         if (session.current !== active || !hasContent()) return;
@@ -202,19 +210,18 @@ export default function PrimaryTabPager({ index }) {
         callback();
       };
       active.observer = new MutationObserver(check);
-      active.observer.observe(active.incoming, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-preview-content', 'role'] });
+      active.observer.observe(active.incoming, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-preview-content'] });
     };
     const settle = (completed, { velocity = 0 } = {}) => {
       const active = session.current;
-      if (!active || active.released) return;
-      active.released = true;
+      if (!active || active.phase !== 'dragging') return;
       active.committed = completed;
       if (completed) window.dispatchEvent(new CustomEvent('taspe7:swipe-commit', {
         detail: { href: routes[active.target] },
       }));
       const navigate = async () => {
-        if (session.current !== active || active.navigating) return;
-        active.navigating = true;
+        if (session.current !== active || active.phase !== 'settling') return;
+        active.phase = 'routing';
         active.observer?.disconnect();
         clearTimeout(timer);
         clearTimeout(deadline);
@@ -222,13 +229,14 @@ export default function PrimaryTabPager({ index }) {
         try {
           const ready = await ensureNavigationServiceWorker();
           if (disposed || session.current !== active) return;
-          active.dispatched = true;
+          active.phase = 'committing';
           if (ready) router.push(routes[active.target], { scroll: true });
           else navigateDocumentFallback(routes[active.target]);
         } catch { if (session.current === active) clear(); }
       };
 
       const animate = () => {
+        active.phase = 'settling';
         const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 :
           swipeSettleDuration(completed, active.amount, active.width, velocity);
         root.setAttribute('data-settling', 'true');
@@ -241,8 +249,9 @@ export default function PrimaryTabPager({ index }) {
 
       // The cold panel was never exposed. Slide from its offscreen position
       // after content arrives, even if the finger has already been lifted.
-      releaseNavigationWork();
+      active.phase = 'waiting';
       const reveal = () => {
+        if (session.current !== active || active.phase !== 'waiting') return;
         clearTimeout(timer);
         active.observer?.disconnect();
         active.amount = 0;
@@ -259,45 +268,79 @@ export default function PrimaryTabPager({ index }) {
       timer = setTimeout(reveal, 1200);
       whenReady(active, reveal);
     };
+    function beginTab(direction) {
+      const target = indexRef.current + direction;
+      if (!pages[target]) return false;
+      const source = root.querySelector(`[data-tab-index="${indexRef.current}"]`);
+      const incoming = root.querySelector(`[data-tab-index="${target}"]`);
+      if (!source || !incoming) return false;
+      const width = root.clientWidth;
+      holdNavigationWork();
+      const active = { direction, target, source, incoming, width, phase: 'dragging', preview: false, amount: 0 };
+      session.current = active;
+      deadline = setTimeout(clear, 30000);
+      root.setAttribute('data-swiping', 'true');
+      whenReady(active, () => {
+        prepareLayers(active);
+        move(active.amount);
+      });
+      return true;
+    }
+
+    function replayQueuedSwipe() {
+      // Resolve the next gesture from the tab that actually committed.
+      if (!queued?.release || session.current || indexRef.current !== queued.after) return;
+      const intent = queued;
+      cancelAnimationFrame(replayFrame);
+      replayFrame = requestAnimationFrame(() => {
+        if (disposed || queued !== intent || session.current || indexRef.current !== intent.after) return;
+        queued = null;
+        if (intent.after === 3 && profileView() !== 'menu') return;
+        if (beginTab(intent.direction)) settle(true, intent.release);
+      });
+    }
+
     let settingsGesture = false;
     const remove = enabled ? installInteriorSwipe({
       element: root,
       begin: direction => {
         settingsGesture = false;
-        if (session.current) return false;
+        const active = session.current;
+        if (active) {
+          if (!active.committed || active.phase === 'waiting' || queued || !pages[active.target + direction]) return false;
+          queued = { after: active.target, direction };
+          return true;
+        }
+        if (queued?.release) return false;
         if (indexRef.current === 3 && profileView() !== 'menu') {
           settingsGesture = direction === -1;
           return settingsGesture;
         }
-        const target = indexRef.current + direction;
-        if (!pages[target]) return false;
-        const source = root.querySelector(`[data-tab-index="${indexRef.current}"]`);
-        const incoming = root.querySelector(`[data-tab-index="${target}"]`);
-        if (!source || !incoming) return false;
-        const width = root.clientWidth;
-        holdNavigationWork();
-        const active = { direction, target, source, incoming, width, preview: false, amount: 0 };
-        session.current = active;
-        deadline = setTimeout(clear, 30000);
-        root.setAttribute('data-swiping', 'true');
-        whenReady(active, () => {
-          prepareLayers(active);
-          move(active.amount);
-        });
-        return true;
+        return beginTab(direction);
       },
-      update: move,
+      update: amount => { if (!queued) move(amount); },
       finish: (completed, release) => {
+        if (queued && !queued.release) {
+          if (completed) {
+            queued.release = release;
+            replayQueuedSwipe();
+          } else queued = null;
+          return;
+        }
         if (!settingsGesture) settle(completed, release);
         else if (release.amount >= 18 && release.velocity > 0.4 ||
                  release.amount >= release.width * 0.18 && release.velocity > -0.45) returnFromSettings();
         settingsGesture = false;
       },
-      cancel: () => { settingsGesture = false; settle(false); },
+      cancel: () => {
+        settingsGesture = false;
+        if (queued && !queued.release) queued = null;
+        else settle(false);
+      },
     }) : () => {};
     const onTabTap = event => {
       // A tap on the current tab must supersede even an already dispatched push.
-      if (session.current?.dispatched) event.preventDefault();
+      if (session.current?.phase === 'committing') event.preventDefault();
       clear();
     };
     window.addEventListener('taspe7:tab-tap', onTabTap);
@@ -316,7 +359,7 @@ export default function PrimaryTabPager({ index }) {
       return <div key={routes[pageIndex]} data-tab-panel={routes[pageIndex]} data-tab-index={pageIndex} data-tab-ready={ready ? 'true' : 'false'} data-tab-active={active ? 'true' : 'false'}
         className="primary-tab-panel" aria-hidden={active ? undefined : true} inert={active ? undefined : true}
         style={{ transform: active ? undefined : `translate3d(${pageIndex < index ? -100 : 100}%,0,0)` }}>
-        <div className="primary-tab-content"><TabViewMemory.Provider value={views[pageIndex]}><TabPageActivity.Provider value={active || opening === pageIndex}>
+        <div className="primary-tab-content"><TabViewMemory.Provider value={views[pageIndex]}><TabPageActivity.Provider value={active}>
           <Suspense fallback={<PageSkeleton variant={variants[pageIndex]} fullPage />}>
             {active && <ActivePageCommit index={index} onCommit={setCommittedIndex} />}
             {ready ? <Page /> : <PageSkeleton variant={variants[pageIndex]} fullPage />}

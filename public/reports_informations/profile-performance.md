@@ -8,6 +8,8 @@ The owner menu reads its cached identity and grouped counts from `profile_summar
 
 Keep the summary separate from `profile_data_<userId>`. The broader snapshot still serves the active Bible reader, Pray history repair and the Hymns prayer modal. Saving a summary over this key would discard fields those consumers use.
 
+`ProfileOwnerMenu.jsx` renders the owner settings rows. `VisitorProfile.jsx` reads the authorized social profile and has no owner editors or private Bible collection controls. Bible settings, Bible record lists, identity editing, and photo cropping have deferred entry points. A file selection opens the cropper. The signed-in session continues to own the preview and upload, including while another tab is open.
+
 ## Bible Notes and Highlights
 
 Opening a setting requests its first ten complete groups from `GET /api/users/profile-bible/notes` or `/highlights`. Following the returned cursor loads another page. The menu uses server counts. Groups match book, chapter and exact note text or highlight color within a window strictly under 60 seconds from the group's first verse. Owner views span teams. Individual edits retain their verse and team identity.
@@ -16,11 +18,15 @@ The server derives indexed group rows from the owner's embedded annotations. Eac
 
 IndexedDB stores pages in `taspe7_app/profile_bible_pages`, scoped by API, owner and collection. Render the first ten groups as ordinary cards. Once more than ten are loaded, window the full list with Virtuoso. The footer observes proximity to request more on downward scroll. The manual load button also works offline for previously saved pages. In-session navigation retains the reading anchor. A cold reopen starts from the first saved page.
 
+`ProfileBibleCollection.jsx` creates and subscribes to the selected list on entry. The owner route retains already opened lists for the session and invalidates them on annotation changes. The menu always reads counts through the summary and journal.
+
 Profile, Bible and Workspace write annotation gestures to the durable `wasla-bible-changes` journal. Foreground and service-worker replay use the same sequence protocol. The server acknowledges a repeated sequence without applying it twice. Cached pages overlay pending changes. A count can show an ellipsis until the server confirms a split, merge or deletion. Revalidate the affected collection after acknowledgement and retire confirmed changes after persisting current pages.
 
 ## Social notes
 
 The owner's social profile uses `GET /api/users/testimonies/profile/:id?paged=1`. The first response contains up to 12 notes. More loads another 12. The horizontal rail renders visible cards and a small buffer, remembers its scroll offset and retains keyboard focus. Removing a card from the DOM never deletes its saved body.
+
+`NoteRailCards.jsx` pauses its scroll and resize observers when the Profile tab is retained offscreen. New preview cards measure their text once. The active rail resumes observation and restores the saved anchor.
 
 The owner's `taspe7_app/profile_testimony_cache` stores the first page with its header. Older bodies are keyed individually by note ID and revision within the viewer's cache. Older cached notes open offline, including from a reaction notification. A collection version check handles unchanged history. The server retains 32 changes. A client that missed that window reconciles metadata in pages of up to 50. Confirmed deletions invalidate saved bodies. Visitor bodies stay in session memory and follow the social endpoint's access checks. The separate Friends feed has its own 24-hour expiry.
 

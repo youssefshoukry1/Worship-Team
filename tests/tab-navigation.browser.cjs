@@ -377,7 +377,7 @@ test('Bible presentation stays on the Bible page while opening and closing chapt
         if (mode === 'desktop') { await openHymns(page); await controlled(page); }
         await page.goto(base + '/bible_form/', { waitUntil: 'domcontentloaded' });
         const reader = page.locator('[data-feature="bible-reader"]');
-        await reader.getByText(verses[0].text, { exact: true }).waitFor();
+        await reader.locator('[data-bible-verse]').filter({ hasText: verses[0].text }).waitFor();
         const session = await page.evaluate(() => window.__navigationSession);
         const navigation = [];
         page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigation.push(frame.url()); });
@@ -422,13 +422,13 @@ test('Bible presentation stays on the Bible page while opening and closing chapt
         }
         await presenter.getByTitle('Close', { exact: true }).click();
         await page.waitForURL(base + '/bible_form/');
-        await reader.getByText(verses[0].text, { exact: true }).waitFor();
+        await reader.locator('[data-bible-verse]').filter({ hasText: verses[0].text }).waitFor();
         assert.deepEqual(navigation, [], 'Closing must not navigate through another page');
         assert.deepEqual(await page.evaluate(() => window.__hymnsFlashes), []);
         assert.equal(await page.evaluate(() => window.__originalBibleReader === document.querySelector('[data-feature="bible-reader"]')), true, 'Keep the original reader mounted');
         if (mode === 'mobile') {
           await page.reload({ waitUntil: 'domcontentloaded' });
-          await reader.getByText(verses[0].text, { exact: true }).waitFor();
+          await reader.locator('[data-bible-verse]').filter({ hasText: verses[0].text }).waitFor();
           await observeReader();
           navigation.length = 0;
         }

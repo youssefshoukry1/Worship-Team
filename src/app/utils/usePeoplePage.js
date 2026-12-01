@@ -3,11 +3,13 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import localforage from 'localforage';
 import { createPeoplePageStore } from './peoplePageStore';
 import { getApiBaseUrl } from './apiBase';
-import { peopleStores as stores, handlePeoplePush, affectsPeoplePage } from './peoplePageCache';
+import { peopleStores as stores, PEOPLE_PAGES_INVALIDATED, affectsPeoplePage } from './peoplePageCache';
 export { invalidatePeoplePages } from './peoplePageCache';
 
 const disk = localforage.createInstance({ name: 'taspe7_app', storeName: 'people_pages_v1' });
-export default function usePeoplePage(path, token, userId, enabled = true, persistent = true) {
+const noSubscription = () => () => {};
+
+export default function usePeoplePage(path, token, userId, enabled = true, persistent = true, observe = true) {
   const store = useMemo(() => {
     const key = JSON.stringify([token, userId, path]);
     if (!stores.has(key)) {
@@ -42,32 +44,31 @@ export default function usePeoplePage(path, token, userId, enabled = true, persi
     }
     return stores.get(key).store;
   }, [path, token, userId, persistent]);
-  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const state = useSyncExternalStore(observe ? store.subscribe : noSubscription, store.getSnapshot, store.getSnapshot);
   useEffect(() => {
     const entry = [...stores.values()].find(entry => entry.store === store);
     if (entry) entry.users++;
     return () => { if (entry) entry.users--; };
   }, [store]);
   useEffect(() => {
-    if (!token) return;
-    const refresh = () => { if (enabled && document.visibilityState === 'visible') void store.ensure(); };
+    if (!token || !enabled) return;
+    const refresh = () => { if (document.visibilityState === 'visible') void store.ensure(); };
     refresh();
     const changed = event => {
-      handlePeoplePush(event, token, userId);
       const change = event.detail?.friendChange;
       // The confirmed write already updated every cached matching search result.
       // Unfinished first reads still need a response after invalidation.
       if (change && path.startsWith('people-search?') && store.getSnapshot().ready) return;
       if (affectsPeoplePage(path, change)) refresh();
     };
-    window.addEventListener('taspe7:friends-push', changed);
+    window.addEventListener(PEOPLE_PAGES_INVALIDATED, changed);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
-      window.removeEventListener('taspe7:friends-push', changed);
+      window.removeEventListener(PEOPLE_PAGES_INVALIDATED, changed);
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [store, enabled, token, userId, path]);
-  return { ...state, ...store };
+  return useMemo(() => ({ ...state, ...store }), [state, store]);
 }

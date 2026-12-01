@@ -3,21 +3,19 @@ import { useLayoutEffect, useState } from 'react';
 
 // The surrounding rail owns scrolling and the Share/More buttons. Spacer widths
 // include the gap between omitted cards so the browser keeps its native snap.
-export default function ProfileRailCards({ rail, items, leading, position, renderCard }) {
-  const [range, setRange] = useState(() => {
-    const index = Math.max(0, items.findIndex(item => item._id === position.id));
-    return { first: Math.max(0, index - 2), end: index + 8, gap: 12 };
-  });
+export default function NoteRailCards({ rail, items, leading, readPosition, savePosition, renderCard, active = true }) {
+  const [range, setRange] = useState({ first: 0, end: 8, gap: 12 });
   const [focused, setFocused] = useState(null);
   useLayoutEffect(() => {
     const node = rail;
-    if (!node) return;
+    if (!node || !active) return;
     const gap = parseFloat(getComputedStyle(node).columnGap) || 0;
     const pitch = 88 + gap;
+    const position = readPosition();
     const savedIndex = items.findIndex(item => item._id === position.id);
     if (savedIndex >= 0) {
       const left = (savedIndex + Number(leading)) * pitch + position.offset;
-      node.scrollLeft = getComputedStyle(node).direction === 'rtl' ? -left : left;
+      node.scrollTo({ left: getComputedStyle(node).direction === 'rtl' ? -left : left, behavior: 'instant' });
     }
     const measure = (rememberOnly = false) => {
       const left = Math.abs(node.scrollLeft);
@@ -26,21 +24,20 @@ export default function ProfileRailCards({ rail, items, leading, position, rende
       const end = Math.max(first + 1, index + Math.ceil(node.clientWidth / pitch) + 3);
       const current = items[Math.max(index, 0)];
       if (current && node.clientWidth) {
-        position.id = current._id;
-        position.offset = left - (Math.max(index, 0) + Number(leading)) * pitch;
+        savePosition(current._id, left - (Math.max(index, 0) + Number(leading)) * pitch);
       }
       if (rememberOnly === true) return;
       setRange(old => old.first === first && old.end === end && old.gap === gap ? old : { first, end, gap });
     };
-    const focus = event => setFocused(event.target.closest('[data-profile-note]')?.dataset.profileNote || null);
+    const focus = event => setFocused(event.target.closest('[data-rail-note]')?.dataset.railNote || null);
     const keydown = event => {
       if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
-      const id = event.target.closest('[data-profile-note]')?.dataset.profileNote;
+      const id = event.target.closest('[data-rail-note]')?.dataset.railNote;
       if (!id) return;
       const index = items.findIndex(item => item._id === id) + (event.shiftKey ? -1 : 1);
       const next = items[index];
       if (!next) return;
-      const selector = '[data-profile-note="' + CSS.escape(next._id) + '"] button';
+      const selector = '[data-rail-note="' + CSS.escape(next._id) + '"] button';
       if (node.querySelector(selector)) return;
       event.preventDefault();
       // Rapid tab presses can outrun the scroll event that mounts the next window.
@@ -61,7 +58,7 @@ export default function ProfileRailCards({ rail, items, leading, position, rende
       node.removeEventListener('focusin', focus);
       node.removeEventListener('scroll', measure);
     };
-  }, [rail, leading, position, items]);
+  }, [rail, leading, readPosition, savePosition, items, active]);
 
   const indices = [];
   for (let i = range.first; i < Math.min(range.end, items.length); i++) indices.push(i);

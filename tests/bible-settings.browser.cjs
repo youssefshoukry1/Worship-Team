@@ -3,11 +3,75 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { start, stop } = require('./helpers/swipe-browser.cjs');
-const { reader } = require('./helpers/bible-settings-browser.cjs');
+const { reader, verses } = require('./helpers/bible-settings-browser.cjs');
 before(() => start());
 after(stop);
 const settled = panel => panel.evaluate(async node => {
   await Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {})));
+});
+
+test('a cached chapter opens before presentation and reuses its rendered verses when the tools open', async t => {
+  const passage = verses.slice(0, 8);
+  const { page, surface, errors } = await reader(t, 'chromium', { passage });
+  let roomChecks = 0;
+  await page.route('**/presentation/check/reader-fixture', route => {
+    roomChecks++;
+    return route.fulfill({ json: { exists: false }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.evaluate(() => localStorage.setItem('myLivePresentationId', 'reader-fixture'));
+  await page.reload();
+  const firstVerse = surface.locator('[data-bible-verse]').first();
+  await firstVerse.evaluate(node => { node.__presentedChapter = true; });
+  assert.equal(roomChecks, 0);
+  assert.equal(await page.locator('[data-feature="hymn-presentation"]').count(), 0);
+  await surface.getByTitle('Data Show', { exact: true }).click();
+  const presentation = page.locator('[data-feature="hymn-presentation"]');
+  await presentation.waitFor();
+  await presentation.getByText(passage[0].text.trim(), { exact: false }).first().waitFor();
+  await page.waitForFunction(() => !localStorage.getItem('myLivePresentationId'));
+  assert.equal(roomChecks, 1);
+  await presentation.getByRole('button', { name: 'Close', exact: true }).click();
+  await presentation.waitFor({ state: 'detached' });
+  assert.equal(await firstVerse.evaluate(node => node.__presentedChapter), true);
+  assert.deepEqual(errors, []);
+});
+
+test('typing a note and comparing a selected verse leave the long chapter render alone', async t => {
+  const { page, surface, errors } = await reader(t, 'chromium');
+  await surface.locator('[data-bible-verse]').first().click();
+  const actions = page.locator('[data-bible-selection-panel]');
+  await actions.getByRole('button', { name: 'Note', exact: true }).click();
+  const chapterMaps = await page.evaluate(() => window.__chapterMaps);
+  await actions.getByRole('textbox', { name: 'Note', exact: true }).fill('A chapter note');
+  await actions.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await actions.getByRole('button', { name: 'Compare', exact: true }).click();
+  await page.getByText('All available versions are displayed', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.__chapterMaps), chapterMaps);
+  assert.deepEqual(errors, []);
+});
+
+test('an offline note and highlight appear on the same verse after reload', async t => {
+  const { page, surface, errors } = await reader(t, 'chromium', { passage: verses.slice(0, 8) });
+  await page.context().setOffline(true);
+  const verse = surface.locator('[data-bible-verse]').first();
+  const verseId = await verse.getAttribute('data-bible-verse');
+  const actions = page.locator('[data-bible-selection-panel]');
+  await verse.click();
+  await actions.locator('[data-bible-highlight-palette] button').first().click();
+  await page.waitForFunction(id => {
+    const node = document.querySelector(`[data-bible-verse="${id}"]`);
+    return node && node.style.borderInlineStartColor !== 'transparent';
+  }, verseId);
+  await verse.click();
+  await actions.getByRole('button', { name: 'Note', exact: true }).click();
+  await actions.getByRole('textbox', { name: 'Note', exact: true }).fill('Offline note');
+  await actions.getByRole('button', { name: 'Save Note', exact: true }).click();
+  await verse.getByTitle('Has note').waitFor();
+  await page.context().setOffline(false);
+  await page.reload();
+  await verse.getByTitle('Has note').waitFor();
+  assert.notEqual(await verse.evaluate(node => node.style.borderInlineStartColor), 'transparent');
+  assert.deepEqual(errors, []);
 });
 
 for (const engine of ['chromium', 'webkit']) {
@@ -70,7 +134,7 @@ for (const engine of ['chromium', 'webkit']) {
     await page.waitForFunction(() => Number(localStorage.getItem('taspe7_bible_verse_spacing')) > 16);
     const gap = panel.getByRole('group', { name: 'Verse gap', exact: true });
     const decrease = gap.getByRole('button', { name: 'Decrease verse gap' });
-    const verseNumber = surface.locator('[data-bible-verse]').nth(1).locator(':scope > span').first();
+    const verseNumber = surface.locator('[data-bible-verse]').nth(1);
     assert.equal(await gap.locator('output').textContent(), '0px');
     assert.equal(await verseNumber.evaluate(node => getComputedStyle(node).marginInlineStart), '-10px');
     assert.equal(await decrease.isDisabled(), true);

@@ -83,8 +83,8 @@ for (const engine of ['chromium', 'webkit']) {
       await surface.locator('[data-bible-verse="nav-1-1"]').waitFor();
       await hidden();
       // Adjacent primary tabs stay mounted; leaving Bible must release its hide.
-      await page.locator('.app-bottom-nav a[href^="/hymns"]').evaluate(node => node.click());
-      await page.waitForURL(/\/hymns\/?$/);
+      await page.locator('.app-bottom-nav a[href^="/friends"]').evaluate(node => node.click());
+      await page.waitForURL(/\/friends\/?$/);
       await shown();
       assert.deepEqual(errors, []);
     });

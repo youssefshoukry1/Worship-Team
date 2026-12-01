@@ -37,10 +37,21 @@ async function geometry(page) {
       previews: [...document.querySelectorAll('[data-tab-active="false"]')].map(n => ({ height: n.clientHeight, tab: n.dataset.tabPanel })) };
   });
 }
-async function fullLibrary(page) {
-  await page.waitForFunction(() => document.querySelector('[data-tab-panel="/hymns"] #Category_Humns')?.clientHeight > 100000);
-  const count = await panel(page, '/hymns').locator('[data-item-index]').count();
-  assert.ok(count > 0 && count < 100, `the real offline library stays virtualized: ${count} rows`);
+async function prepareTallFriends(page) {
+  // A fixed tall surface isolates pager geometry from list data and its own windowing.
+  const friends = panel(page, '/friends').locator('[data-preview-content="friends"]');
+  await friends.waitFor({ state: 'attached' });
+  await friends.evaluate(heading => {
+    const surface = document.createElement('div');
+    surface.dataset.tallFixture = '';
+    surface.style.cssText = 'position:relative;height:120000px;background:transparent';
+    const marker = document.createElement('span');
+    marker.dataset.layoutAnchor = '';
+    marker.style.cssText = 'position:absolute;top:1800px';
+    marker.textContent = 'Scroll position marker';
+    surface.append(marker);
+    heading.closest('.app-page').prepend(surface);
+  });
 }
 function contained(state) {
   assert.equal(state.y, 0);
@@ -52,9 +63,9 @@ function contained(state) {
 
 for (const engine of ['chromium', 'webkit']) {
   const platform = engine === 'chromium' ? 'android' : 'ios';
-  test(`${engine}: prepared offline Hymns never extend the Bible document, including repeated held/cancelled swipes`, async t => {
+  test(`${engine}: a prepared tall Friends view never extends the Bible document, including repeated held/cancelled swipes`, async t => {
     const { page, errors } = await reader(t, engine, { platform, swipeEnabled: true });
-    await fullLibrary(page);
+    await prepareTallFriends(page);
     const before = await geometry(page); contained(before);
     await page.evaluate(() => window.scrollTo({ top: 300000, behavior: 'instant' }));
     contained(await geometry(page));
@@ -70,15 +81,15 @@ for (const engine of ['chromium', 'webkit']) {
 
   test(`${engine}: a long scrolled source keeps its document height, visible content and scroll position through cancellation and navigation`, async t => {
     const { page, context, errors } = await reader(t, engine, { platform, swipeEnabled: true });
-    await fullLibrary(page);
-    await page.getByRole('link', { name: 'Hymns', exact: true }).click();
-    await page.waitForURL(/\/hymns\/?$/); await idle(page);
+    await prepareTallFriends(page);
+    await page.getByRole('link', { name: 'Friends', exact: true }).click();
+    await page.waitForURL(/\/friends\/?$/); await idle(page);
     await page.evaluate(() => window.scrollTo({ top: 1600, behavior: 'instant' }));
     await page.waitForFunction(() => scrollY > 1500);
-    await page.waitForFunction(() => [...document.querySelectorAll('[data-tab-active="true"] [data-item-index]')].some(n => { const top = n.getBoundingClientRect().top; return top >= 80 && top < 400; }));
+    const marker = panel(page, '/friends').locator('[data-layout-anchor]');
     const before = await geometry(page);
-    const rowBefore = await panel(page, '/hymns').locator('[data-item-index]').evaluateAll(nodes => nodes.map(n => ({ index: n.dataset.itemIndex, top: n.getBoundingClientRect().top })).filter(n => n.top >= 80 && n.top < 400)[0]);
-    assert.ok(rowBefore, 'a real hymn row is visible at the saved scroll position');
+    const rowBefore = await marker.evaluate(node => node.getBoundingClientRect().top);
+    assert.ok(rowBefore >= 80 && rowBefore < 400, 'the marker is visible at the saved scroll position');
     let layers = [];
     if (engine === 'chromium') {
       const cdp = await context.newCDPSession(page);
@@ -94,12 +105,12 @@ for (const engine of ['chromium', 'webkit']) {
       assert.ok(layers.length > 0);
       assert.ok(layers.filter(n => n.drawsContent).every(n => n.height < 100000), 'a held swipe must not create a million-pixel painted layer');
     }
-    const top = await panel(page, '/hymns').locator(`[data-item-index="${rowBefore.index}"]`).evaluate(n => n.getBoundingClientRect().top);
-    assert.ok(Math.abs(top - rowBefore.top) <= 1, 'cropping must not move the visible source content');
+    const top = await marker.evaluate(node => node.getBoundingClientRect().top);
+    assert.ok(Math.abs(top - rowBefore) <= 1, 'cropping must not move the visible source content');
     await touch(page, 'touchcancel', 185); await idle(page);
     assert.equal((await geometry(page)).y, before.y);
-    await touch(page, 'touchstart', 90); await touch(page, 'touchmove', 300); await frame(page);
-    await touch(page, 'touchend', 300); await page.waitForURL(/\/bible_form\/?$/); await idle(page);
+    await touch(page, 'touchstart', 40); await touch(page, 'touchmove', 340); await frame(page);
+    await touch(page, 'touchend', 340); await page.waitForURL(/\/bible_form\/?$/); await idle(page);
     contained(await geometry(page));
     await page.setViewportSize({ width: 844, height: 390 });
     await frame(page); contained(await geometry(page));
@@ -108,7 +119,7 @@ for (const engine of ['chromium', 'webkit']) {
 
   test(`${engine}: verse-panel gestures cannot pan the document or start a page swipe, and pull-down dismissal still works`, async t => {
     const { page, surface, errors } = await reader(t, engine, { platform, swipeEnabled: true });
-    await fullLibrary(page);
+    await prepareTallFriends(page);
     await surface.locator('[data-bible-verse]').first().tap();
     const card = page.locator('[data-bible-selection-panel]'); await card.waitFor();
     await page.waitForTimeout(300);
@@ -138,7 +149,7 @@ async function nativeDrag(cdp, x, y, dy) {
 
 test('trusted Android-style touches keep the verse panel anchored while AI text scrolls and its boundaries do not pan the page', async t => {
   const { page, surface, context, errors } = await reader(t, 'chromium', { platform: 'android', swipeEnabled: true });
-  await fullLibrary(page);
+  await prepareTallFriends(page);
   await page.route('**/ai/analyze-verse', route => route.fulfill({ headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' }, json: { explanation: 'A long explanation for scrolling.\n'.repeat(100) } }));
   await surface.locator('[data-bible-verse]').first().tap();
   const card = page.locator('[data-bible-selection-panel]'); await card.waitFor(); await page.waitForTimeout(300);
@@ -148,7 +159,7 @@ test('trusted Android-style touches keep the verse panel anchored while AI text 
   await page.waitForTimeout(200); contained(await geometry(page));
   assert.equal(await card.isVisible(), true);
   await card.getByRole('button', { name: 'AI', exact: true }).click();
-  await card.getByRole('button', { name: '\u062a\u0641\u0633\u064a\u0631', exact: true }).click();
+  await card.getByRole('button', { name: 'Explanation', exact: true }).click();
   const response = card.locator('[data-ai-response-scroll]'); await response.waitFor();
   bounds = await response.boundingBox();
   await nativeDrag(cdp, bounds.x + bounds.width / 2, bounds.y + bounds.height - 12, -85);

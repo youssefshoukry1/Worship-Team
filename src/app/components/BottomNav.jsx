@@ -6,7 +6,7 @@ import { settingsParent } from '../utils/profileNavigation';
 import { usePathname } from 'next/navigation';
 import { Heart, BookOpen, Users, User } from 'lucide-react';
 import useTabNavigation, { normalizeTabPath } from '../hooks/useTabNavigation';
-import { useTestimonyFeed } from './testimonies/TestimonyFeedProvider';
+import { useTestimonyBadge } from './testimonies/TestimonyFeedProvider';
 import { useLanguage } from '../context/LanguageContext';
 
 const NAV_ITEMS = [
@@ -18,7 +18,7 @@ const NAV_ITEMS = [
 
 export default function BottomNav() {
   const { t } = useLanguage();
-  const hasNewNotes = useTestimonyFeed()?.state.hasUnseen || false;
+  const hasNewNotes = useTestimonyBadge();
   const pathname = usePathname();
   const [isVisible, setIsVisible] = useState(true);
   const [isLockedHidden, setIsLockedHidden] = useState(false);

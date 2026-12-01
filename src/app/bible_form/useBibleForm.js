@@ -87,6 +87,14 @@ function saveLastCachedVerses(bookName, chapter, verses, translation = 'AVD') {
   } catch { }
 }
 
+function sameChapterVerses(previous, current) {
+  return previous === current || (previous.length === current.length && current.every((verse, index) => {
+    const cached = previous[index];
+    const fields = Object.keys(verse);
+    return fields.length === Object.keys(cached).length && fields.every(field => verse[field] === cached[field]);
+  }));
+}
+
 function getUsersEndpointCandidates(path) {
   const normalizedPath = String(path || '').replace(/^\/+/, '');
   const withApi = API_ROOT;
@@ -484,18 +492,12 @@ export function useBibleForm({ isOpen, presentationActive, onClose, onPresent })
       return saved ? JSON.parse(saved) : [];
     } catch { return []; }
   };
-  const [compareSelectedTranslations, setCompareSelectedTranslationsRaw] = useState(getInitialCompareTranslations);
+  const [compareSelectedTranslations, setCompareSelectedTranslationsRaw] = useState([]);
   const setCompareSelectedTranslations = (trs) => {
     setCompareSelectedTranslationsRaw(trs);
     if (typeof window !== 'undefined') localStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(trs));
   };
 
-
-  ////////////////////////////////////////////
-
-  // UI state: mobile tab index, desktop page (groups of 3)
-  const [compareMobileTab, setCompareMobileTab] = useState(0);
-  const [compareDesktopPage, setCompareDesktopPage] = useState(0);
 
   // Core fetch function — separated so it can be called when user toggles translations
   const compareRequest = useRef(0);
@@ -537,8 +539,6 @@ export function useBibleForm({ isOpen, presentationActive, onClose, onPresent })
     if (!bibleModalBook?.bookName || bibleModalChapter == null || !verseNumbers?.length) return;
     setCompareModal(true);
     setCompareVerseNums(verseNumbers);
-    setCompareMobileTab(0);
-    setCompareDesktopPage(0);
     // Restore saved selection, or default to all available translations
     const saved = getInitialCompareTranslations();
     const allTrs = availableTranslations;
@@ -550,17 +550,6 @@ export function useBibleForm({ isOpen, presentationActive, onClose, onPresent })
   };
 
 
-  const dataKeys = compareData ? Object.keys(compareData) : [];
-  const allColumns = compareSelectedTranslations.length > 0
-    ? compareSelectedTranslations.filter(t => dataKeys.includes(t))
-    : dataKeys;
-  const DESKTOP_PAGE_SIZE = 3;
-  const totalPages = Math.ceil(allColumns.length / DESKTOP_PAGE_SIZE);
-  const dpSafe = Math.min(compareDesktopPage, Math.max(0, totalPages - 1));
-  const desktopColumns = allColumns.slice(dpSafe * DESKTOP_PAGE_SIZE, dpSafe * DESKTOP_PAGE_SIZE + DESKTOP_PAGE_SIZE);
-  const mtSafe = Math.min(compareMobileTab, Math.max(0, allColumns.length - 1));
-  const mobileActiveCode = allColumns[mtSafe] || null;
-  ///////////////////////////////////////////
   // Notes: keyed by verseId for O(1) lookup
   const [verseNotes, setVerseNotes] = useState({}); // { [verseId]: noteText }
   const [noteModalConfig, setNoteModalConfig] = useState(null); // { type, data, existingNote }
@@ -662,7 +651,12 @@ export function useBibleForm({ isOpen, presentationActive, onClose, onPresent })
     setBibleModalBrowseLoading(true);
     Promise.resolve(readerIndex.readChapter(book.bookName, chapter)).then(verses => {
       if (cancelled || !verses) return;
-      setLoadedChapter({ translation: bibleTranslation, bookName: book.bookName, chapter, verses });
+      setLoadedChapter(previous => {
+        // Keep the rendered cache snapshot when IndexedDB confirms the same content.
+        if (previous?.translation === bibleTranslation && previous.bookName === book.bookName &&
+            previous.chapter === chapter && sameChapterVerses(previous.verses, verses)) return previous;
+        return { translation: bibleTranslation, bookName: book.bookName, chapter, verses };
+      });
       saveLastCachedVerses(book.bookName, chapter, verses, bibleTranslation);
     }).catch(() => { /* Keep a matching cached chapter during a temporary storage failure. */ })
       .finally(() => { if (!cancelled) setBibleModalBrowseLoading(false); });
@@ -876,8 +870,6 @@ export function useBibleForm({ isOpen, presentationActive, onClose, onPresent })
     setCompareModal(false);
     setCompareData(null);
     setCompareVerseNums([]);
-    setCompareMobileTab(0);
-    setCompareDesktopPage(0);
   };
 
   const getSelectedVersesRef = () => {
@@ -1146,9 +1138,6 @@ export function useBibleForm({ isOpen, presentationActive, onClose, onPresent })
     compareData, isLoadingCompare,
     compareVerseNums,
     compareSelectedTranslations, setCompareSelectedTranslations,
-    compareMobileTab, setCompareMobileTab,
-    compareDesktopPage, setCompareDesktopPage,
-    allColumns, totalPages, dpSafe, desktopColumns, mtSafe, mobileActiveCode,
     fetchCompareData, openCompare,
     verseNotes,
     noteModalConfig, setNoteModalConfig,

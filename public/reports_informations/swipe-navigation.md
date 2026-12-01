@@ -86,6 +86,10 @@ The pager keeps the component returned by each shared page import. After an acce
 
 The import callback checks the swipe session before opening the panel. A tab tap, Back action or unmount invalidates the old session. The 1,200 ms reveal deadline still runs from release, including time waiting for the import. The lazy entry and page error boundary remain available for ordinary direct entry and import failures. See the cancellation regression in `tests/primary-tab-swipe.browser.cjs` and the [A24 cold-launch measurements](../../docs/cold-start-tab-rendering-plan.md).
 
+The pager uses a marker owned by the destination tab. Friends can show its heading and note rail while people lists load. Bible signals from the standalone reader surface. Profile signals from its menu, header or error state. The shared page boundary also marks render and import errors. A prepared destination keeps its active-page effects disabled until the route commits. The shared navigation work gate stays held through the slide and is released when the pager clears the session.
+
+Once a swipe is settling or routing, the pager can retain one completed follow-up from the same gesture recognizer. It resolves the direction from the destination that actually commits. An incomplete follow-up, tab tap, Back, resize or unmount clears the queued intent. The originating swipe still owns the panels and bottom-nav highlight until its route commits. [Engineering plan and device verification](../../docs/swipe-rendering-engineering-plan.md#step-2--give-the-pager-one-navigation-lifecycle)
+
 ### Checks
 
 Run from `frontend` so the browser tests exercise the current production export. The recorded fix passed all 47 tests in these suites.
@@ -96,3 +100,22 @@ node --test tests/primary-tab-swipe.browser.cjs tests/swipe-velocity.test.cjs te
 ```
 
 For a rendering change, repeat the same-phone comparison in the installed app and Chrome. Swipe from Pray through Profile and back, and measure dragging, settling and destination activation separately. Also try a short flick, a slow cancellation and a return to a scrolled tab. Check the tab highlight, scroll position, prayer draft and privacy blur after each interruption. These checks catch regressions that a fast desktop browser can hide.
+
+## Combined rendering verification
+
+The December 1 A24 comparison alternated the baseline and combined exports in the same isolated release-mode diagnostic app with synthetic data. Cold 140 ms sequences completed in both directions in all four combined trials, compared with zero of four on the retained baseline. Median native cover removal was 957 ms across ten combined launches and 996 ms across ten baseline launches. Both builds completed eight of eight warm long-drag sequences. The combined build completed two of four warm short-flick sequences, compared with four of four on the baseline. Two interrupted combined flick sequences each logged three touch starts and two releases. The cause still needs a touch-cancellation trace.
+
+The warm long-drag sample recorded WebView animation-frame gaps above 25 ms in 12.3% of combined intervals and 10.6% of baseline intervals. Use the native compositor for any display-frame claim. The combined build reported the first character in six of eight typing attempts, compared with seven of eight on the baseline. The successful-attempt median improved from 2,014 ms to 1,721 ms. Warm flick reliability, warm frame pacing and first-input reliability need separate verification. [Trial method and results](../../docs/swipe-rendering-engineering-plan.md#step-7-combined-verification)
+
+### Ownership and timing
+
+| Area | Behavior to preserve |
+| --- | --- |
+| `PrimaryTabPager.jsx`, `TabPageActivity.jsx` | One owner coordinates dragging, ready-surface reveal, settling and route commit. A completed follow-up can wait through settle and routing. A competing intent clears it. The active route alone enables ordinary page effects. Visual preparation can use cached data. |
+| `BottomNav.jsx`, `useTabNavigation.js`, `profileNavigation.js` | A pending destination drives the tab highlight. Back restores the settings menu position or the previous tab entry. Readiness and worker fallback are separate. |
+| `pray/page.jsx`, `pray/PrayerHistory.jsx` | Keep the composer on the initial launch path. The history controller owns journal reads, projection and Circle activation. The notification path can activate history early for a targeted item. |
+| `bible_form/page.jsx`, `BibleChapter.jsx` | Render a matching cached chapter first. The active translation index verifies it. Reuse the visible chapter when the rows match and defer presentation, comparison and AI response rendering to their controls. |
+| `friends/page.jsx`, `usePeoplePage.js`, `TestimonyFeedProvider.jsx` | The selected section owns its list work. The session owns cache invalidation and directory deltas. The bottom-nav dot reads a boolean. Large note rails mount nearby cards. |
+| `normal_UserProfile/page.jsx`, `ProfileBibleCollection.jsx`, `NoteRailCards.jsx` | Render the cached owner summary and a stable menu. Load only the selected annotation list or editor. Pause the Profile rail's measurement observers while offscreen and restore its anchor on activation. |
+
+For source comparison, the branch tip before these worktree edits was `609d719b7d0b678f4da7495df677221314ab0897`. The earlier gesture baseline is recorded above. Review and revert source changes by owner. Pager changes span the pager, activity context and boundaries. Page-specific changes are grouped in the Pray, Bible, Friends and Profile modules with their related stores and tests. Keep those groups separate when committing or selectively restoring changes. The device probe was removed after measurement.

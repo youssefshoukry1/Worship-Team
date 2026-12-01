@@ -5,6 +5,9 @@ import { createFriendDirectory } from './store';
 import { friendDirectoryStorage, clearFriendDirectoryStorage } from './storage';
 
 const sessions = new Map();
+const noSubscription = () => () => {};
+const inactiveDirectory = { items: [], ready: false, complete: false, syncing: false, error: '', storageError: '', total: 0 };
+const inactiveSnapshot = () => inactiveDirectory;
 export function getFriendDirectory(token, userId) {
   const key = JSON.stringify([token, userId]);
   if (!sessions.has(key)) {
@@ -73,9 +76,17 @@ export function useFriendDirectorySession(token, userId) {
     };
   }, [store, token, userId]);
 }
-export default function useLocalFriends(token, userId, query = '', enabled = true) {
+export function useFriendMembership(token, userId, observe) {
   const store = useMemo(() => getFriendDirectory(token, userId), [token, userId]);
-  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const revision = useSyncExternalStore(observe ? store.subscribe : noSubscription, store.getMembershipVersion, store.getMembershipVersion);
+  // The lookup reads the index, and its identity changes only when membership does.
+  return useMemo(() => ({ contains: store.contains, revision }), [store, revision]);
+}
+
+export default function useLocalFriends(token, userId, query = '', enabled = true, { readList = true, observe = true } = {}) {
+  const store = useMemo(() => getFriendDirectory(token, userId), [token, userId]);
+  const snapshot = readList ? store.getSnapshot : inactiveSnapshot;
+  const state = useSyncExternalStore(readList && observe ? store.subscribe : noSubscription, snapshot, snapshot);
   const { items: allItems } = state;
   // Query changes are local only. This effect deliberately does not depend on query.
   useEffect(() => { if (enabled && token) void store.hydrate(); }, [enabled, token, store]);
@@ -91,8 +102,9 @@ export default function useLocalFriends(token, userId, query = '', enabled = tru
   }, [matches, query]);
   const retry = useCallback(() => store.restart(), [store]);
   const items = useMemo(() => matches.slice(0, limit), [matches, limit]);
-  return { items, total: allItems.length, matchedTotal: matches.length, complete: state.complete,
+  return useMemo(() => ({ items, total: allItems.length, matchedTotal: matches.length, complete: state.complete,
     ready: state.ready, loading: false, syncing: state.syncing, error: state.ready ? '' : state.error, syncError: state.error, storageError: state.storageError,
     nextCursor: matches.length > limit ? String(limit) : null, loadMore, retry, setItems: store.setItems,
-    knownTotal: state.total, reveal, contains: store.contains };
+    knownTotal: state.total, reveal, contains: store.contains }),
+    [items, allItems.length, matches.length, state, limit, loadMore, retry, store, reveal]);
 }

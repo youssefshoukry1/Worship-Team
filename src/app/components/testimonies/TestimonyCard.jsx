@@ -1,13 +1,13 @@
 'use client';
 
 import { Pin } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { observeNotePreview } from './fitNotePreview';
 import { formatNoteTime } from './noteTime';
 import OfflineAvatar from '../OfflineAvatar';
 import styles from './testimonies.module.css';
 
-export default function TestimonyCard({ item, onRead, index = 0, hideAuthor = false, isFeed = true, now, unread = false }) {
+export default memo(function TestimonyCard({ item, onRead, index = 0, hideAuthor = false, isFeed = true, now, unread = false, measure = true }) {
   const name = item.author.Name || item.author.username || 'Friend';
   const createdAt = item.createdAt ? new Date(item.createdAt) : null;
   const showTime = createdAt && Number.isFinite(createdAt.getTime());
@@ -18,8 +18,12 @@ export default function TestimonyCard({ item, onRead, index = 0, hideAuthor = fa
     ? (body.startsWith(title) ? body : `${title} ${body}`)
     : title;
   const buttonRef = useRef(null);
-  useLayoutEffect(() => observeNotePreview(buttonRef.current), []);
-  return <article data-profile-note={isFeed ? undefined : item._id} className={styles.miniCard} style={{ '--tilt': `${[-1.5, 1, -.8][index % 3]}deg` }}>
+  const fittedText = useRef(null);
+  useLayoutEffect(() => {
+    if (!measure && fittedText.current === preview) return;
+    return observeNotePreview(buttonRef.current, { once: !measure, onFit: () => { fittedText.current = preview; } });
+  }, [measure, preview]);
+  return <article data-rail-note={item._id} data-profile-note={isFeed ? undefined : item._id} className={styles.miniCard} style={{ '--tilt': `${[-1.5, 1, -.8][index % 3]}deg` }}>
     <div data-note-surface data-unread={unread || undefined} className={`${styles.miniNote} ${hideAuthor ? styles.withoutAuthor : ''} ${styles[item.style] || styles.olive}`}>
       <button ref={buttonRef} type="button" className={styles.noteReadButton} aria-label={`Read testimony: ${item.title}`} onClick={event => onRead(item, event.currentTarget)}>
         <h3 dir="auto">{preview}</h3>
@@ -38,4 +42,4 @@ export default function TestimonyCard({ item, onRead, index = 0, hideAuthor = fa
       </time>}
     </div>
   </article>;
-}
+});

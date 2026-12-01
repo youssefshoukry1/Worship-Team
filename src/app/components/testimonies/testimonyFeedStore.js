@@ -64,8 +64,9 @@ export function createTestimonyFeedStore({ userId, request, sendSeen, storage, c
     if (disposed) return;
     const time = now();
     state = { ...state, ...patch, now: time };
-    state.items = state.items.filter(item => !deleted.has(item._id) && new Date(item.feedExpiresAt).getTime() > time);
-    state.activeNotes = state.activeNotes.filter(item => !deleted.has(item._id) && new Date(item.feedExpiresAt).getTime() > time);
+    const expired = item => deleted.has(item._id) || !(Date.parse(item.feedExpiresAt) > time);
+    if (state.items.some(expired)) state.items = state.items.filter(item => !expired(item));
+    if (state.activeNotes.some(expired)) state.activeNotes = state.activeNotes.filter(item => !expired(item));
     // The complete active-note index owns eligibility, including notes beyond page one.
     // Never retain a cooldown after the owner's final active note is gone.
     if (state.ready && !state.error && state.publishing && !state.publishing.unlimited) {

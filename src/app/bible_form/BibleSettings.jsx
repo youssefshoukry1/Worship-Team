@@ -5,15 +5,20 @@ import { createPortal } from 'react-dom';
 import { AlignJustify, Check, Download, List, Loader2, SlidersHorizontal, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import styles from './BibleSettings.module.css';
-import AiStudyModeSettings from '../components/profile/AiStudyModeSettings';
+import { createDeferredFeature } from '../components/DeferredFeature';
 import { ARABIC_TRANSLATIONS, ENGLISH_TRANSLATIONS } from './translationLanguages';
 import { useTabPageActive } from '../components/TabPageActivity';
 import { waitForNavigationIdle } from '../utils/navigationWork';
+
+const AiStudyModeSettings = createDeferredFeature(
+  () => import('../components/profile/AiStudyModeSettings'), 'AI settings', { inline: true },
+);
 
 // Opening this surface owns only its own state, never the chapter's render.
 export default function BibleSettings({ ref, controller, containerRef, onDeselectAll, userId, children }) {
   const { t, language } = useLanguage();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
   const [filter, setFilter] = useState('All');
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef(null);
@@ -57,6 +62,7 @@ export default function BibleSettings({ ref, controller, containerRef, onDeselec
       const target = host || containerRef.current;
       if (!target) return;
       openIntentRef.current = true;
+      setHasOpened(true);
       if (host) setIsSettingsOpen(true);
       else {
         // For a tap before idle preparation, commit the invisible surface first.
@@ -137,7 +143,7 @@ export default function BibleSettings({ ref, controller, containerRef, onDeselec
         {isSettingsOpen && (
           <div
             key="settings-backdrop"
-            className="fixed inset-0 z-40 bg-transparent"
+            className="fixed inset-0 z-[51] bg-transparent"
             onClick={(e) => {
               e.stopPropagation();
               close();
@@ -158,7 +164,7 @@ export default function BibleSettings({ ref, controller, containerRef, onDeselec
             aria-hidden={!isSettingsOpen || undefined}
             inert={!isSettingsOpen ? true : undefined}
             data-bible-settings
-            className={`${styles.panel} absolute top-16 sm:top-20 left-2 sm:left-4 z-50 w-[215px] sm:w-[245px] max-w-[62vw] max-h-[min(72vh,520px)] rounded-2xl sm:rounded-3xl border flex flex-col overflow-hidden border-white/10`}
+            className={`${styles.panel} absolute top-16 sm:top-20 left-2 sm:left-4 z-[52] w-[215px] sm:w-[245px] max-w-[62vw] max-h-[min(72vh,520px)] rounded-2xl sm:rounded-3xl border flex flex-col overflow-hidden border-white/10`}
             dir={language === 'ar' ? 'rtl' : 'ltr'}
           >
             {/* Header */}
@@ -176,7 +182,7 @@ export default function BibleSettings({ ref, controller, containerRef, onDeselec
             </div>
 
             {/* Scrollable Settings Content */}
-            <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5 hide-scrollbar">
+            {hasOpened && <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5 hide-scrollbar">
               {children}
               {/* Section 1: Translations */}
               <div className="space-y-1">
@@ -400,7 +406,7 @@ export default function BibleSettings({ ref, controller, containerRef, onDeselec
 
                 </div>
               </div>
-            </div>
+            </div>}
           </div>
       </>
     , host)}

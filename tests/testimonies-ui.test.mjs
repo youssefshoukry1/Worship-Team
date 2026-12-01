@@ -14,7 +14,7 @@ let desktopBrowser, mobileBrowser;
 before(async () => { await mkdir(output, { recursive: true }); desktopBrowser = await chromium.launch({ executablePath: chromium.executablePath() }); mobileBrowser = await webkit.launch(); });
 after(async () => { await desktopBrowser?.close(); await mobileBrowser?.close(); });
 
-async function setup(t, { startPath = '/friends/', mobile = false, mobileChrome = false, failFirstPublish = false, failFirstLove = false, empty = false, expiresSoon = false, programer = false, cooldownSoon = false, relationship = 'friends', failFriendship = false, friendPhoto = false, omitProfileMetadata = false, profileRelationship = null, waitForSocket = false } = {}) {
+async function setup(t, { startPath = '/friends/', mobile = false, mobileChrome = false, failFirstPublish = false, failFirstLove = false, empty = false, expiresSoon = false, programer = false, cooldownSoon = false, relationship = 'friends', failFriendship = false, friendPhoto = false, omitProfileMetadata = false, profileRelationship = null, waitForSocket = false, extraNotes = 0 } = {}) {
   const context = await (mobile ? mobileBrowser : desktopBrowser).newContext({ ...(mobileChrome ? devices['Pixel 7'] : mobile ? devices['iPhone 13'] : { viewport: { width: 1440, height: 1100 } }), serviceWorkers: 'block' });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -41,6 +41,11 @@ async function setup(t, { startPath = '/friends/', mobile = false, mobileChrome 
     post('444444444444444444444444', 'A story from last week', 'An older testimony remains on my profile for friends to read long after its day on the board.', 'olive', friend, 7 * 86400000),
   ], notesVersions: { [A]: 0, [B]: 0 }, profileBodyReads: 0, profileChecks: 0, profileBatchReads: [], noteReads: [], sent: [], socialReads: [], loveRequests: [], loveNotifications: [], reactorUsers: [], reactorReads: 0, failReactors: false, publishAttempts: 0, denyProfile: false, relationship, failFriendship, friendshipRequests: [], privateProfileReads: 0, alreadyFriendsOnAdd: false, failRelationshipRead: false };
   state.nextPublishAt = cooldownSoon ? now + 20000 : 0;
+  for (let index = 0; index < extraNotes; index++) {
+    const id = (index + 100).toString(16).padStart(24, '0');
+    state.posts.push(post(id, `Feed note ${index}`, 'A synthetic note preview.', 'olive',
+      { ...friend, _id: id, profilePhoto: `https://avatars.example.test/${id}.png` }, 1000 * (index + 12)));
+  }
   if (cooldownSoon) state.posts.push(post('666666666666666666666666', 'An expiring note', 'This active note expires soon.', 'olive', owner, 86400000 - 20000));
   const publishing = () => {
     if (programer) return { canPublish: true, unlimited: true, nextPublishAt: null };
@@ -53,7 +58,7 @@ async function setup(t, { startPath = '/friends/', mobile = false, mobileChrome 
   state.publishNote = event => { for (const socket of state.sockets) socket.send(`42/testimonies,${JSON.stringify(['note-changed', event])}`); };
   let socketReady;
   const firstSocket = new Promise(resolve => { socketReady = resolve; });
-  if (waitForSocket) await page.route(/\/socket\.io\/.*transport=polling/, route => route.abort());
+  await page.route(/\/socket\.io\/.*transport=polling/, route => route.fulfill({ status: 503, headers: cors }));
   await page.routeWebSocket(/\/socket\.io\//, socket => {
     socket.onMessage(message => {
       if (String(message).startsWith('40/testimonies,')) {
@@ -190,6 +195,17 @@ async function setup(t, { startPath = '/friends/', mobile = false, mobileChrome 
       return reply({ items, total: items.length, nextCursor: null });
     }
     if (path.endsWith('/friend-suggestions')) return reply({ items: [], nextCursor: null });
+    if (path.endsWith('/friends-directory/snapshot')) {
+      const connected = state.relationship === 'friends';
+      return reply({ items: connected ? [viewedFriend] : [], cursor: connected ? 'present' : 'absent', next: null });
+    }
+    if (path.endsWith('/friends-directory/sync')) {
+      const connected = state.relationship === 'friends';
+      const cursor = connected ? 'present' : 'absent';
+      const changes = url.searchParams.get('cursor') === cursor ? []
+        : [connected ? { type: 'upsert', person: viewedFriend } : { type: 'remove', id: B }];
+      return reply({ changes, cursor, hasMore: false });
+    }
     if (path.endsWith('/people-search')) return reply({ items: [{ ...friend, relationship: state.relationship }], nextCursor: null });
     if (path.endsWith('/search-username')) return reply([friend]);
     if (path.endsWith('/my-teams')) return reply({ teams: [] });
@@ -485,9 +501,8 @@ test('incoming requests can be declined or accepted on iPhone, revealing posts a
   await page.evaluate(() => window.dispatchEvent(new Event('taspe7:friends-push')));
   await page.getByRole('button', { name: 'Accept request', exact: true }).click();
   await page.getByRole('button', { name: 'Remove friend', exact: true }).waitFor();
-  await page.getByRole('heading', { name: 'A story from last week', exact: true }).waitFor();
-  assert.equal(await page.locator('dl > div').first().locator('dd').textContent(), '3');
-  assert.equal(await page.locator('dl > div').nth(2).locator('dd').textContent(), '3');
+  await page.getByRole('button', { name: 'Read testimony: A story from last week', exact: true }).waitFor();
+  await page.getByRole('button', { name: '3 Friends', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await page.screenshot({ path: resolve(output, 'friend-profile-mobile.png'), animations: 'disabled' });
   await page.goto(`${base}/friends/`);
@@ -919,6 +934,7 @@ test('an author push refreshes counts and tapping it can open an archived note',
   await lovedBy.click();
   const sheet = dialog.getByRole('region', { name: 'People who loved your note' });
   await sheet.waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'People who loved your note');
   assert.equal(await sheet.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
   await dialog.getByRole('button', { name: 'Close loved by list' }).click({ position: { x: 5, y: 5 } });
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'See who loved this note');
@@ -1222,7 +1238,7 @@ for (const mobile of [false, true]) test(`profile notes restore from localForage
   const { page, state, errors } = await setup(t, { mobile, startPath: '/normal_UserProfile/' });
   page.setDefaultTimeout(10000);
   const own = state.posts.find(item => item.author._id === A);
-  await page.getByRole('heading', { name: own.title, exact: true }).waitFor();
+  await page.getByRole('button', { name: `Read testimony: ${own.title}`, exact: true }).waitFor();
   await waitForSavedProfile(page, A, own.title);
   await page.waitForLoadState('networkidle');
   assert.equal(state.profileBodyReads, 1);
@@ -1232,7 +1248,7 @@ for (const mobile of [false, true]) test(`profile notes restore from localForage
   await page.waitForURL('**/friends/');
   await navigation.getByRole('link', { name: 'Profile', exact: true }).click();
   await page.waitForURL('**/normal_UserProfile/');
-  await page.getByRole('heading', { name: own.title, exact: true }).waitFor();
+  await page.getByRole('button', { name: `Read testimony: ${own.title}`, exact: true }).waitFor();
   assert.equal(state.profileBodyReads, 1);
   assert.equal(state.profileChecks, checks, 'same-session visits use the shared cache without checking again');
   await page.waitForLoadState('networkidle');
@@ -1244,11 +1260,11 @@ for (const mobile of [false, true]) test(`profile notes restore from localForage
   });
   const checking = page.waitForRequest(request => request.url().includes(`/profile/${A}?notesVersion=`));
   await page.reload({ waitUntil: 'domcontentloaded' }); await checking;
-  await page.getByRole('heading', { name: own.title, exact: true }).waitFor();
+  await page.getByRole('button', { name: `Read testimony: ${own.title}`, exact: true }).waitFor();
   assert.equal(await page.getByRole('status', { name: 'Loading testimonies' }).count(), 0, 'disk cache renders before the held API check finishes');
+  const versionChecked = page.waitForResponse(response => response.url().includes(`/profile/${A}?notesVersion=`));
   release();
-  const versionChecked = await page.waitForResponse(response => response.url().includes(`/profile/${A}?notesVersion=`));
-  await versionChecked.finished();
+  await (await versionChecked).finished();
   assert.equal(state.profileBodyReads, 1);
   assert.equal(state.profileBatchReads.length, 0);
   await page.waitForLoadState('networkidle');
@@ -1256,14 +1272,14 @@ for (const mobile of [false, true]) test(`profile notes restore from localForage
   own.title = 'An edited archived reflection'; own.body = 'An updated story that should replace the saved note.';
   own.contentVersion = ++state.notesVersions[A]; own.updatedAt = new Date().toISOString();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: own.title, exact: true }).waitFor();
+  await page.getByRole('button', { name: `Read testimony: ${own.title}`, exact: true }).waitFor();
   assert.deepEqual(state.profileBatchReads, [[own._id]]);
   assert.equal(state.profileBodyReads, 1);
   await waitForSavedProfile(page, A, own.title);
   await page.waitForLoadState('networkidle');
   state.posts = state.posts.filter(item => item.author._id !== A); state.notesVersions[A]++;
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: own.title, exact: true }).waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: `Read testimony: ${own.title}`, exact: true }).waitFor({ state: 'hidden' });
   await waitForSavedProfile(page, A);
   await page.waitForLoadState('networkidle');
   assert.equal(state.profileBatchReads.length, 1, 'deletions require no body download');
@@ -1312,29 +1328,39 @@ for (const mobile of [false, true]) test(`friend profile uses temporary 12-note 
   await page.goto(`${base}/normal_UserProfile/?user=${B}`);
   const first = await (await firstResponse).json();
   assert.equal(first.manifest, undefined);
-  const cards = page.getByTestId('testimony-cards').getByRole('article');
-  await page.getByRole('heading', { name: 'Friend archive 1', exact: true }).waitFor();
-  assert.equal(await cards.count(), 12);
+  const rail = page.getByRole('region', { name: 'Profile testimony highlights' }).getByTestId('testimony-cards');
+  const cards = rail.getByRole('article');
+  const scrollToEnd = () => rail.evaluate(element => element.scrollTo({ left: element.scrollWidth, behavior: 'instant' }));
+  await rail.getByRole('button', { name: 'Read testimony: Friend archive 1', exact: true }).waitFor();
+  assert.equal(await rail.getAttribute('data-loaded-notes'), '12');
+  assert.ok(await cards.count() <= 12, 'only nearby cards are mounted');
   assert.equal(state.profileBodyReads, 1);
   assert.equal(state.profileBatchReads.length, 0);
   await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('heading', { name: 'Friend archive 24', exact: true }).waitFor();
-  assert.equal(await cards.count(), 24);
+  await page.locator('[data-loaded-notes="24"]').waitFor();
+  await scrollToEnd();
+  await rail.getByRole('button', { name: 'Read testimony: Friend archive 24', exact: true }).waitFor();
+  assert.equal(await rail.getAttribute('data-loaded-notes'), '24');
+  assert.ok(await cards.count() <= 12, 'only nearby cards are mounted');
   await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('heading', { name: 'Friend archive 25', exact: true }).waitFor();
-  assert.equal(await cards.count(), 25);
+  await page.locator('[data-loaded-notes="25"]').waitFor();
+  await scrollToEnd();
+  await rail.getByRole('button', { name: 'Read testimony: Friend archive 25', exact: true }).waitFor();
+  assert.equal(await rail.getAttribute('data-loaded-notes'), '25');
+  assert.ok(await cards.count() <= 12, 'only nearby cards are mounted');
   assert.equal(await page.getByRole('button', { name: 'More', exact: true }).count(), 0);
   assert.equal(state.profileBodyReads, 3);
   assert.equal(state.profileBatchReads.length, 0, 'friends use cursor pages, not the owner’s index/batch flow');
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Profile', exact: true }).click();
   await page.waitForURL('**/normal_UserProfile/');
-  await page.getByRole('heading', { name: 'Your testimony highlights', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Read testimony: A prayer, quietly answered', exact: true }).waitFor();
   await waitForSavedProfile(page, A, 'A prayer, quietly answered');
   const reads = state.profileBodyReads;
   await page.goBack();
   await page.waitForURL(`**/normal_UserProfile/?user=${B}`);
-  await page.getByRole('heading', { name: 'Friend archive 25', exact: true }).waitFor();
-  assert.equal(await cards.count(), 25);
+  await rail.getByRole('button', { name: 'Read testimony: Friend archive 25', exact: true }).waitFor();
+  assert.equal(await rail.getAttribute('data-loaded-notes'), '25');
+  assert.ok(await cards.count() <= 12, 'only nearby cards are mounted');
   assert.equal(state.profileBodyReads, reads, 'same-session back navigation reuses every loaded page');
   const friendOnDisk = await page.evaluate(async ({ A, B }) => {
     const db = await new Promise(resolve => { const open = indexedDB.open('taspe7_app'); open.onsuccess = () => resolve(open.result); });
@@ -1344,8 +1370,8 @@ for (const mobile of [false, true]) test(`friend profile uses temporary 12-note 
   assert.equal(friendOnDisk, false);
   await page.waitForLoadState('networkidle');
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: 'Friend archive 1', exact: true }).waitFor();
-  assert.equal(await cards.count(), 12, 'restart begins with the first page, with no saved friend notes');
+  await rail.getByRole('button', { name: 'Read testimony: Friend archive 1', exact: true }).waitFor();
+  assert.equal(await rail.getAttribute('data-loaded-notes'), '12', 'restart begins with the first page, with no saved friend notes');
   assert.equal(state.profileBodyReads, reads + 1);
   assert.deepEqual(errors, []);
 });
@@ -1383,7 +1409,7 @@ test('love appears immediately while saving is delayed and continues after closi
   assert.deepEqual(errors, []);
 });
 
-test('live notes arrive off-page and the nav dot clears only after opening the unread notes', async t => {
+test('live notes arrive off-page and entering Friends clears the nav dot while preserving unread pins', async t => {
   const { page, state, errors } = await setup(t, { empty: true, mobile: true, waitForSocket: true, startPath: '/normal_UserProfile/' });
   const item = { _id: '555555555555555555555555', author: friend, title: 'A new moment of faith', body: 'A note shared while I was on another page.', style: 'olive', loved: false, loveCount: 0,
     createdAt: new Date().toISOString(), feedExpiresAt: new Date(Date.now() + 86400000).toISOString() };
@@ -1398,10 +1424,15 @@ test('live notes arrive off-page and the nav dot clears only after opening the u
   await page.getByRole('button', { name: `Read testimony: ${item.title}`, exact: true }).waitFor();
   assert.equal(state.socialReads.filter(path => path.endsWith('/testimonies')).length, reads, 'opening Friends must reuse the prepared feed');
   const read = async note => {
-    await page.getByTestId('friends-notes-badge').waitFor();
-    await page.getByRole('button', { name: `Read testimony: ${note.title}`, exact: true }).click();
-    await page.keyboard.press('Escape');
     await page.getByTestId('friends-notes-badge').waitFor({ state: 'hidden' });
+    const card = page.locator('[data-unread]').filter({ has: page.getByRole('button', { name: `Read testimony: ${note.title}`, exact: true }) });
+    await card.getByRole('button').click();
+    const reader = page.getByRole('dialog', { name: 'Testimony', exact: true });
+    await reader.waitFor();
+    await page.waitForFunction(() => document.activeElement?.hasAttribute('data-note-surface'));
+    await page.keyboard.press('Escape');
+    await reader.waitFor({ state: 'hidden' });
+    await card.waitFor({ state: 'hidden' });
   };
   await read(item);
   const incoming = { ...item, _id: '777777777777777777777777', title: 'Shared while viewing Friends' };
@@ -1428,6 +1459,23 @@ test('live notes arrive off-page and the nav dot clears only after opening the u
   state.publishNote({ id: item._id, authorId: B, action: 'deleted' });
   await page.getByRole('button', { name: `Read testimony: ${item.title}`, exact: true }).waitFor({ state: 'hidden' });
   assert.deepEqual(errors, []);
+});
+
+for (const mobile of [false, true]) test(`a large Friends rail mounts only nearby notes and keeps later notes reachable (${mobile ? 'WebKit' : 'Chromium'})`, async t => {
+  const { page, errors } = await setup(t, { empty: true, mobile, mobileChrome: !mobile, extraNotes: 100 });
+  const rail = page.getByRole('region', { name: 'Friends highlights' }).getByTestId('testimony-cards');
+  const cards = rail.locator('[data-rail-note]');
+  await rail.locator('[data-rail-note]').first().waitFor();
+  assert.equal(await rail.getAttribute('data-loaded-notes'), '100');
+  const initial = await cards.count();
+  assert.ok(initial <= 12);
+  assert.ok(await cards.locator('img').count() <= initial);
+  await rail.evaluate(node => node.scrollTo({ left: node.scrollWidth, behavior: 'instant' }));
+  await rail.getByRole('button', { name: 'Read testimony: Feed note 99', exact: true }).click();
+  await page.getByRole('dialog').waitFor();
+  assert.ok(await cards.count() <= 12);
+  assert.deepEqual(errors, []);
+  t.diagnostic(`mounted ${initial} of 100 notes before scrolling`);
 });
 
 test('reconnecting catches missed notes and friendship revocation clears a prepared feed', async t => {

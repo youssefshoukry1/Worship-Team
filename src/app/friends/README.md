@@ -6,9 +6,9 @@ Updated 26 November 2026. Read this before changing notes on Friends or the shar
 
 ## Ownership and entry points
 
-`page.jsx` owns Friends search, Requests / My Friends / Sent, mutual-friend suggestions, and the activity section. Notes are rendered by `../components/testimonies/TestimonyBoard.jsx`; do not add a second feed fetch or cache in this page.
+`page.jsx` owns the selected tab and coordinates the people sections. `FriendsSearch.jsx` owns online discovery, `FriendRequestSections.jsx` renders requests and suggestions, and `MyFriendsSection.jsx` renders local results. `useFriendNotification.js` handles targeted lookup, and `useFriendsSummary.js` owns count refresh.
 
-`TestimonyFeedProvider.jsx` owns one authenticated session's feed, owner reaction lists, and Profile notes stores. It survives tab navigation. Changing accounts/tokens creates a new session. Components subscribe to shared stores instead of fetching the same feed on every mount.
+`TestimonyFeedProvider.jsx` owns one authenticated session's feed, owner reaction lists, Profile notes and people-cache invalidation. It survives tab navigation. Changing accounts or tokens creates a new session. The active `TestimonyBoard.jsx` reads the feed and uses `NoteRailCards.jsx` for feeds above 12 notes. The bottom-nav dot reads only the badge state. Keep feed network requests and storage in the shared store.
 
 | File in `../components/testimonies/` | Responsibility |
 | --- | --- |

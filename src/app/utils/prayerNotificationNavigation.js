@@ -6,6 +6,10 @@ export function queuePrayerOpen(owner, target) {
     pendingOpen = { owner, target };
 }
 
+export function peekPrayerOpen(owner) {
+    return pendingOpen?.owner === owner ? pendingOpen?.target : null;
+}
+
 export function takePrayerOpen(owner) {
     if (!pendingOpen || pendingOpen.owner !== owner) return null;
     const { target } = pendingOpen;

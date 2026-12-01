@@ -54,6 +54,10 @@ for (const engine of ['chromium', 'webkit']) {
         }
         if (url.includes('accounts.google.com/gsi/client')) return route.fulfill({ contentType: 'application/javascript', body: 'window.google={accounts:{id:{initialize(){},renderButton(){}}}};' });
         if (url.includes('/my-teams')) return route.fulfill({ json: [] });
+        if (url.includes('/users/profile-summary')) return route.fulfill({ json: {
+          user: { _id: 'tester', Name: 'Logout Tester', username: 'tester' },
+          counts: { notes: 0, highlights: 0 },
+        } });
         return route.fulfill({ json: { user: { _id: 'tester', Name: 'Logout Tester', username: 'tester', prayTime: [], bibleNotes: [], bibleHighlights: [] }, friends: [], incoming: [], outgoing: [], items: [], accounts: [] } });
       });
       await page.goto(base + '/__seed');

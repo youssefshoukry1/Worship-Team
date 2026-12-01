@@ -20,8 +20,9 @@ export default function PrayerSharePicker({ isShareOpen, onClose, onSelect, sele
         const timer = setTimeout(() => { setQuery(shareSearchQuery.trim().replace(/^@/, '')); setDiscover(false); }, 300);
         return () => clearTimeout(timer);
     }, [shareSearchQuery]);
-    const friendsPage = useLocalFriends(token, userId, shareSearchQuery, isShareOpen);
-    const searchPage = usePeoplePage(`people-search?q=${encodeURIComponent(query)}`, token, userId, isShareOpen && discover && query.length >= 2, false);
+    const friendsPage = useLocalFriends(token, userId, shareSearchQuery, isShareOpen, { readList: isShareOpen });
+    const discoveryActive = isShareOpen && discover && query.length >= 2;
+    const searchPage = usePeoplePage(`people-search?q=${encodeURIComponent(query)}`, token, userId, discoveryActive, false, discoveryActive);
     const isSearchingUsers = query ? friendsPage.syncing || (discover && searchPage.loading) : false;
     const loadingFriends = friendsPage.loading && !friendsPage.ready;
     const getSortedShareResults = () => {

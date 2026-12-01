@@ -1,7 +1,7 @@
 // Observe the actual wrapped text at the two larger sizes. All measurements
 // arrive from the same browser layout, before paint. Styling the visible title
 // cannot resize the probes or the fixed-size button.
-export function observeNotePreview(button) {
+export function observeNotePreview(button, { once = false, onFit } = {}) {
   const title = button.querySelector('h3');
   const probes = [...button.querySelectorAll('[data-preview-size]')];
   const heights = new Map();
@@ -22,6 +22,8 @@ export function observeNotePreview(button) {
     }
     title.style.fontSize = `${size}px`;
     title.style.webkitLineClamp = String(Math.max(1, Math.floor(available / (size * 1.4))));
+    onFit?.();
+    if (once) observer.disconnect();
   });
   observer.observe(button);
   for (const probe of probes) observer.observe(probe);

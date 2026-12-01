@@ -35,8 +35,26 @@ function fixture(initial = [], cacheValue = null) {
 }
 test('initial batched directory supports local search across thousands without query requests', async () => {
   const f = fixture(Array.from({ length: 10000 }, (_, i) => person(i + 1)));
-  await f.store.sync();
-  assert.equal(f.store.getSnapshot().complete, true); assert.equal(f.rows.size, 10000);
+  vm.runInContext(`
+    globalThis.directorySorts = 0;
+    globalThis.originalSort = Array.prototype.sort;
+    Array.prototype.sort = function (...args) {
+      if (this[0]?._id) directorySorts++;
+      return originalSort.apply(this, args);
+    };
+  `, ctx);
+  try {
+    const stop = f.store.subscribe(f.store.getMembershipVersion);
+    await f.store.sync();
+    stop();
+    assert.equal(ctx.directorySorts, 0, 'background membership publication must not build sorted rows');
+    assert.equal(f.store.getSnapshot().complete, true);
+    assert.equal(f.store.getSnapshot().items.length, 10000);
+    assert.equal(ctx.directorySorts, 1, 'multiple readers share one sorted snapshot');
+  } finally {
+    vm.runInContext('Array.prototype.sort = originalSort', ctx);
+  }
+  assert.equal(f.rows.size, 10000);
   assert.equal(f.calls.filter(path => path.startsWith('/snapshot')).length, 50);
   const before = f.calls.length, started = performance.now();
   for (let n = 1; n <= 100; n++) assert.ok(f.store.search(`user${n}`).length);

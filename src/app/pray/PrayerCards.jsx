@@ -19,10 +19,6 @@ const isReceivedPrayer = (entry) => Boolean(
 const isSentPrayer = (entry) => Boolean(
     entry.sharedWith?.username || entry.sharedWith?.userId
 );
-const isPersonalPrayer = (entry) => !isReceivedPrayer(entry) && !isSentPrayer(entry);
-
-
-
 const getPrayTypeStyle = (type) => {
     const t = (type || 'general').toLowerCase();
     switch (t) {
@@ -532,4 +528,4 @@ const ListPanel = memo(function ListPanel({ title, icon: Icon, items, emptyText,
 });
 
 
-export { PrayerCard, ListPanel, UserAvatar, isReceivedPrayer, isSentPrayer, isPersonalPrayer, getPrayTypeStyle, getPrayTypeMarker, VOICE_ONLY_TEXT, GENERAL_BLOCK_ID };
+export { PrayerCard, ListPanel, UserAvatar, isReceivedPrayer, isSentPrayer, getPrayTypeStyle, getPrayTypeMarker, VOICE_ONLY_TEXT, GENERAL_BLOCK_ID };

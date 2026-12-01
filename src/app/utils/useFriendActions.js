@@ -87,10 +87,12 @@ function createActions(directory, token, userId) {
   };
 }
 
-export function useFriendActions(token, userId) {
+const noSubscription = () => () => {};
+
+export function useFriendActions(token, userId, observe = true) {
   const directory = getFriendDirectory(token, userId);
   if (!sessions.has(directory)) sessions.set(directory, createActions(directory, token, userId));
   const actions = sessions.get(directory);
-  const pending = useSyncExternalStore(actions.subscribe, actions.snapshot, actions.snapshot);
+  const pending = useSyncExternalStore(observe ? actions.subscribe : noSubscription, actions.snapshot, actions.snapshot);
   return { pending, actions };
 }

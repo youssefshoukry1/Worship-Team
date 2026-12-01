@@ -43,6 +43,7 @@ async function setup(t, { fail = false, existing = false, pngFallback = false, d
   const state = { saved: false, metadata: null, uploaded: null };
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS' };
   await page.route('**/version.json?*', route => route.fulfill({ json: { version: '1.0.6' } }));
+  await page.route('**/socket.io/**', route => route.fulfill({ status: 503, headers: cors }));
   await page.route('https://avatars.example.test/**', route => route.fulfill({ body: pixel, contentType: 'image/png', headers: cors }));
   await page.route('https://storage.example.test/**', async route => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -60,7 +61,7 @@ async function setup(t, { fail = false, existing = false, pngFallback = false, d
       return fail ? reply({ message: 'Test upload failed' }, 500) : reply({ uploadUrl: 'https://storage.example.test/upload', fileUrl: photoUrl });
     }
     if (path.endsWith('/profile-photo/confirm')) { state.saved = true; return reply({ profilePhoto: photoUrl }); }
-    if (path.endsWith('/my-profile')) return reply({ user: {
+    if (path.endsWith('/my-profile') || path.endsWith('/profile-summary')) return reply({ counts: { notes: 0, highlights: 0 }, user: {
       _id: 'photo-test-user', Name: 'Photo Tester', username: 'photo-tester',
       profilePhoto: state.saved ? photoUrl : (existing ? oldPhotoUrl : null),
       bibleNotes: [], bibleHighlights: [], prayTime: [],

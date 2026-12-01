@@ -45,7 +45,7 @@ async function setup(t, { platform = 'android', href = '/', authenticated = true
     if (url.includes('/my-profile')) state.profileReads++;
     if (url.includes('/pray-time/inbox')) state.inboxReads++;
     if (url.includes('/pray-time/sent-updates')) state.sentReads++;
-    return route.fulfill({ json: { user: { _id: 'tester', Name: 'Back Tester', username: 'tester', prayTime: [], bibleNotes: [], bibleHighlights: [] }, inbox: [], updates: [], friends: [], incoming: [], outgoing: [], items: [], accounts: [] } });
+    return route.fulfill({ json: { user: { _id: 'tester', Name: 'Back Tester', username: 'tester', prayTime: [], bibleNotes: [], bibleHighlights: [] }, counts: { notes: 0, highlights: 0 }, inbox: [], updates: [], friends: [], incoming: [], outgoing: [], items: [], accounts: [] } });
   });
   await page.goto(base + '/__seed');
   await page.evaluate(({ version, authenticated }) => {

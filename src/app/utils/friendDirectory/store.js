@@ -7,6 +7,8 @@ export function createFriendDirectory({ request, cache, now = Date.now, yieldTas
   let state = { items: [], ready: false, complete: false, syncing: false, error: '', storageError: '', total: 0, cursor: null };
   let records = new Map(), index = new Map(), ids = new Set(), pending, hydration, disposed = false, generation = 0, controller, again = false, lastSync = 0, saving = Promise.resolve();
   let sessionVersion = 0;
+  let sortedItems = state.items, snapshot = state, snapshotState = state, membershipVersion = 0;
+  const getItems = () => sortedItems ??= [...records.values()].sort((a, b) => a._id.localeCompare(b._id));
   const removals = new Map(), listeners = new Set();
   const emit = patch => { if (!disposed) { state = { ...state, ...patch }; for (const listener of listeners) listener(); } };
   const meta = extra => ({ version: 2, cursor: state.cursor, complete: state.complete, ids: [...ids], ...extra });
@@ -26,14 +28,21 @@ export function createFriendDirectory({ request, cache, now = Date.now, yieldTas
   };
   const apply = (people = [], removed = []) => {
     const upserts = [], deleted = [];
+    let added = false;
     for (const id of removed) { if (records.delete(id)) deleted.push(id); index.delete(id); }
     for (const person of people) {
       if (!validId(person?._id) || removals.has(person._id)) continue;
       const item = clean(person), previous = records.get(item._id);
-      if (previous && JSON.stringify(previous) === JSON.stringify(item)) continue;
+      if (previous && previous.Name === item.Name && previous.username === item.username &&
+          previous.profilePhoto === item.profilePhoto && previous.revision === item.revision) continue;
+      if (!previous) added = true;
       records.set(item._id, item); index.set(item._id, normalizeFriendSearch(`${item.Name} ${item.username}`)); upserts.push(item);
     }
-    if (upserts.length || deleted.length) emit({ items: [...records.values()].sort((a, b) => a._id.localeCompare(b._id)) });
+    if (upserts.length || deleted.length) {
+      sortedItems = null;
+      if (deleted.length || added) membershipVersion++;
+      emit({});
+    }
     return { upserts, removed: deleted };
   };
   const hydrate = () => {
@@ -121,17 +130,24 @@ export function createFriendDirectory({ request, cache, now = Date.now, yieldTas
     void save({ ...delta, removed: [id], meta: meta() });
   };
   return {
-    getSnapshot: () => state,
+    getSnapshot: () => {
+      if (snapshotState !== state) {
+        snapshotState = state;
+        snapshot = { ...state, items: getItems() };
+      }
+      return snapshot;
+    },
+    getMembershipVersion: () => membershipVersion,
     contains: id => records.has(id),
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     hydrate, sync,
     restart() { invalidate(); return sync(true); },
-    search(query, items = state.items) {
+    search(query, items = getItems()) {
       const terms = normalizeFriendSearch(query).replace(/^@/, '').split(/\s+/).filter(Boolean);
       return terms.length ? items.filter(person => terms.every(term => index.get(person._id)?.includes(term))) : items;
     },
     setItems(update) {
-      const next = typeof update === 'function' ? update(state.items) : update;
+      const next = typeof update === 'function' ? update(getItems()) : update;
       const nextIds = new Set(next.map(person => person._id));
       for (const id of records.keys()) if (!nextIds.has(id)) ids.delete(id);
       for (const id of nextIds) ids.add(id);
