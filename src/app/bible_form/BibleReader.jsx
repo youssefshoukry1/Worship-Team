@@ -382,6 +382,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
     return () => node.removeEventListener('wheel', wheel);
   }, []);
   const readerSurfaceRef = useRef(null);
+  const lastVerseTap = useRef(null);
 
   const { isLogin, user_id } = useContext(UserContext);
   const { t, language } = useLanguage();
@@ -539,6 +540,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
   }, [selectionPanelOpen]);
 
   const closeSelectionPanel = React.useCallback(() => {
+    lastVerseTap.current = null;
     if (isClosingActionPanel.current) return;
     if (actionCardRef.current) {
       isClosingActionPanel.current = true;
@@ -647,14 +649,31 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
     actionVelocity.current = 0;
   };
 
-  const onVerseClick = React.useCallback((verseId) => {
+  const onVerseClick = React.useCallback((verseId, event) => {
+    const previous = lastVerseTap.current;
+    lastVerseTap.current = null;
     if (settingsRef.current?.dismissForVerseTap()) return;
+
+    if (event.detail > 0 && previous?.verseId === verseId && previous.chapter === bibleModalVerses &&
+        event.timeStamp - previous.time <= 350) {
+      if (previous.allSelected) closeSelectionPanel();
+      else setBibleSelectedVerseIds(new Set(bibleModalVerses.map(verse => verse._id)));
+      return;
+    }
+
+    if (isClosingActionPanel.current) return;
     if (bibleSelectedVerseIds.has(verseId) && bibleSelectedVerseIds.size === 1) {
       closeSelectionPanel();
     } else {
       handleVerseClick(verseId);
     }
-  }, [bibleSelectedVerseIds, closeSelectionPanel, handleVerseClick]);
+
+    if (event.detail > 0) {
+      // The first tap toggles one verse immediately, so remember the selection before it.
+      const allSelected = bibleSelectedVerseIds.size === bibleModalVerses.length;
+      lastVerseTap.current = { verseId, chapter: bibleModalVerses, time: event.timeStamp, allSelected };
+    }
+  }, [bibleModalVerses, bibleSelectedVerseIds, closeSelectionPanel, handleVerseClick, setBibleSelectedVerseIds]);
 
   return (
     <>

@@ -25,6 +25,10 @@ function getHighlightHex(colorId, color) {
   return LEGACY_COLOR_MAP[colorId] || null;
 }
 
+function preventDoubleClickTextSelection(event) {
+  if (event.detail > 1 && !event.target.closest('button, [title="Has note"]')) event.preventDefault();
+}
+
 const VerseItem = React.memo(({
   verse,
   isSelected,
@@ -47,12 +51,13 @@ const VerseItem = React.memo(({
       dir={verse.lang === 'english' || ENGLISH_TRANSLATIONS.has(verse.translation) ? 'ltr' : 'rtl'}
       data-selected={isSelected}
       data-highlighted={Boolean(highlightStyle)}
-      onClick={() => onClick(verse._id)}
+      onClick={event => onClick(verse._id, event)}
+      onMouseDown={preventDoubleClickTextSelection}
       style={{
         marginBottom: `${spacing}px`,
         ...highlightStyle
       }}
-      className={`bible-verse group relative cursor-pointer p-4 rounded-xl transition-colors duration-200 ${!highlightStyle && isSelected
+      className={`bible-verse touch-manipulation group relative cursor-pointer p-4 rounded-xl transition-colors duration-200 ${!highlightStyle && isSelected
         ? 'bg-white/5 border border-white/10'
         : !highlightStyle
           ? 'hover:bg-white/5 border border-white/0 hover:border-white/10'
@@ -118,7 +123,7 @@ export default React.memo(function BibleChapter({
   }
   return bibleViewMode === 'paragraph' ? (
     <div
-      className="font-arabic text-start"
+      className="font-arabic text-start touch-manipulation"
       dir={ENGLISH_TRANSLATIONS.has(bibleTranslation) ? 'ltr' : 'rtl'}
       style={{
         fontSize: `${bibleVerseFontSize}px`,
@@ -161,7 +166,8 @@ export default React.memo(function BibleChapter({
             key={verse._id}
             data-bible-verse={verse._id}
             data-selected={curr.isSelected}
-            onClick={() => onVerseClick(verse._id)}
+            onClick={event => onVerseClick(verse._id, event)}
+            onMouseDown={preventDoubleClickTextSelection}
             style={{
               backgroundColor: trimEnd ? 'transparent' : curr.bg,
               backgroundImage: trimEnd

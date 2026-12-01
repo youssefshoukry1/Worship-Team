@@ -100,6 +100,37 @@ test('opening Live Session checks a saved room only when the form opens', async 
   assert.equal(roomChecks, 1);
 });
 
+for (const [engine, mode, input] of [['webkit', 'paragraph', 'touch'], ['chromium', 'list', 'mouse']]) {
+  test(`${engine}: double ${input} on a verse toggles the current chapter selection in ${mode} mode`, async t => {
+    const passage = verses.slice(0, 8);
+    const { page, surface, errors } = await reader(t, engine, { mode, passage });
+    const selected = surface.locator('[data-bible-verse][data-selected="true"]');
+    const first = surface.locator('[data-bible-verse]').first();
+    const second = surface.locator('[data-bible-verse]').nth(1);
+    const tap = verse => input === 'touch' ? verse.tap() : verse.click();
+
+    await tap(first);
+    assert.equal(await selected.count(), 1);
+    await tap(second);
+    assert.equal(await selected.count(), 2);
+    const third = surface.locator('[data-bible-verse]').nth(2);
+    const doubleTap = async verse => {
+      if (input === 'mouse') return verse.dblclick();
+      const point = await verse.locator('span').first().boundingBox();
+      const x = point.x + point.width / 2;
+      const y = point.y + point.height / 2;
+      await page.touchscreen.tap(x, y);
+      await page.touchscreen.tap(x, y);
+    };
+    await doubleTap(third);
+    await page.waitForFunction(count => document.querySelectorAll('[data-bible-verse][data-selected="true"]').length === count, passage.length);
+    await doubleTap(third);
+    await selected.first().waitFor({ state: 'detached' });
+    await surface.locator('[data-bible-selection-panel]').waitFor({ state: 'detached' });
+    assert.deepEqual(errors, []);
+  });
+}
+
 test('typing a note and comparing a selected verse leave the long chapter render alone', async t => {
   const { page, surface, errors } = await reader(t, 'chromium');
   await surface.locator('[data-bible-verse]').first().click();
