@@ -539,6 +539,30 @@ test('evicted tabs restore cached verses, reading offset and Friends section wit
     await visit('/normal_UserProfile');
   }
 });
+test('a cancelled Bible import cannot reopen the reader after it resolves', async t => {
+  const { page } = await setup(t, 'chromium', { href: '/pray/', deferIdle: true });
+  const bible = panel(page, '/bible_form');
+  let resumeChunks;
+  const gate = new Promise(resolve => { resumeChunks = resolve; });
+  await page.route('**/_next/static/chunks/*.js', async route => {
+    await gate;
+    await route.fallback();
+  });
+  try {
+    await drag(page, 310, 40);
+    await page.waitForFunction(() => document.querySelector('nav a[aria-current="page"]')?.href.includes('/bible_form'));
+    assert.equal(await bible.getAttribute('data-tab-ready'), 'false');
+    await page.evaluate(() => document.querySelector('nav a[href^="/pray"]').click());
+  } finally {
+    resumeChunks();
+  }
+  await page.waitForTimeout(1300);
+  assert.equal(new URL(page.url()).pathname, '/pray/');
+  assert.equal(await bible.getAttribute('data-tab-ready'), 'false');
+  await drag(page, 310, 40);
+  await page.waitForURL(base + '/bible_form/');
+});
+
 test('tapping the current tab cancels a cold swipe before its delayed route commit', async t => {
   const { page } = await setup(t, 'chromium', { href: '/friends/', deferIdle: true });
   const length = await page.evaluate(() => history.length);

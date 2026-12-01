@@ -14,7 +14,14 @@ import { createFeatureBoundary } from './DeferredFeature';
 
 const routes = ['/pray', '/bible_form', '/friends', '/normal_UserProfile'];
 const variants = ['cards', 'bible', 'friends', 'profile'];
-const imports = [() => import('../pray/page'), () => import('../bible_form/page'), () => import('../friends/page'), () => import('../normal_UserProfile/page')];
+const bibleIndex = 1;
+let preparedBible;
+async function loadBible() {
+  const module = await import('../bible_form/page');
+  preparedBible = module.default;
+  return module;
+}
+const imports = [() => import('../pray/page'), loadBible, () => import('../friends/page'), () => import('../normal_UserProfile/page')];
 const loads = imports.map(load => { let pending; return () => pending || (pending = load().catch(error => { pending = null; throw error; })); });
 // Pager preparation can update several times per route. Mounted pages still
 // receive their activity contexts and data updates directly.
@@ -44,7 +51,13 @@ function PrayerEntry() {
   const [View] = useState(() => preparedPrayer || LazyPrayer);
   return <View />;
 }
-const pages = loads.map((load, index) => memo(createFeatureBoundary(index === 0 ? PrayerEntry : lazy(load), 'page')));
+const LazyBible = lazy(loads[bibleIndex]);
+function BibleEntry() {
+  const [View] = useState(() => preparedBible || LazyBible);
+  return <View />;
+}
+const entries = [PrayerEntry, BibleEntry, lazy(loads[2]), lazy(loads[3])];
+const pages = entries.map(View => memo(createFeatureBoundary(View, 'page')));
 
 export function primaryTabIndex(pathname) {
   const path = pathname.replace(/\/index\.html\/?$/i, '').replace(/\/+$/, '');
@@ -230,7 +243,13 @@ export default function PrimaryTabPager({ index }) {
         prepareLayers(active);
         animate();
       };
-      setOpening(active.target);
+      const open = () => {
+        if (session.current === active) setOpening(active.target);
+      };
+      if (active.target === bibleIndex && !preparedBible) {
+        // Mount the resolved reader directly. A failed import uses the page's normal retry boundary.
+        void loads[bibleIndex]().then(open, open);
+      } else open();
       timer = setTimeout(reveal, 1200);
       whenReady(active, reveal);
     };

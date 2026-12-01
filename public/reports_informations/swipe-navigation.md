@@ -63,7 +63,30 @@ On 19 November 2026, Android FrameTimeline recorded the same 240 ms gestures in 
 
 Every swipe reached its target. In the later window as the destination became active, the app's 95th-percentile interval improved from 67.1 ms to 56.1 ms. The longest measured interval was still about 101 ms. The full measurement method and separate drag, settle and handoff results are in `docs/android-swipe-latency-plan.md`.
 
+## Rollback baseline before the cold-start swipe experiment
+
+On 1 December 2026 the frontend working tree matched commit `75044cda4c25e27a767b562980ec839f9d87a928`. This revision preserves the exact pager, gesture handlers, bottom navigation and styles described above.
+
+- **Neighbor preparation.** Once the active page commits and swipe navigation is enabled, `PrimaryTabPager.jsx` waits 200 ms before requesting idle time. The idle callback has a 1,500 ms timeout. Browsers without that API use a 250 ms timer. The pager prepares the next neighbor first, then the previous one. An active gesture defers preparation.
+- **Cold destination.** On an accepted swipe, the pager signals the bottom navigation immediately. If the destination preview is missing, it requests the page and starts the slide when content appears or the 1,200 ms fallback fires. A new swipe cannot begin while the previous swipe session is active.
+- **A24 comparison.** Starting at Pray, three 90 ms left swipes with a 320 ms pause between inputs reached Friends in both cold trials. Repeating after warm-up reached Profile in both. With WhatsApp unlocked, the same cold sequence reached Calls and three reverse swipes returned to Chats. For a future trial, compare tabs reached as well as splash duration and time to first prayer input.
+
+To roll back a trial committed separately, revert its commit. For an uncommitted pager-only trial, run these commands from `frontend`. Review the diff, then select only the experimental hunks in the interactive restore so independent edits are preserved.
+
+```sh
+git diff 75044cda4c25e27a767b562980ec839f9d87a928 -- src/app/components/PrimaryTabPager.jsx
+git restore --patch --source=75044cda4c25e27a767b562980ec839f9d87a928 -- src/app/components/PrimaryTabPager.jsx
+```
+
 ## Verify a future change
+
+### Bible entry on a cold swipe
+
+The pager retains the Bible component when the existing module import resolves. Idle preparation still uses the same schedule. On an accepted swipe to a cold Bible panel, the pager joins the existing import or starts it on demand. The full reader then mounts directly with its normal chapter cache. Keep the selected component type stable for each mount so a module resolution cannot remount a live reader.
+
+The import callback checks the swipe session before opening the panel. A tab tap, Back action or unmount invalidates the old session. The 1,200 ms reveal deadline still runs from release, including time waiting for the import. The lazy entry and page error boundary remain available for ordinary direct entry and import failures. See the cancellation regression in `tests/primary-tab-swipe.browser.cjs` and the [A24 cold-launch measurements](../../docs/cold-start-tab-rendering-plan.md).
+
+### Checks
 
 Run from `frontend` so the browser tests exercise the current production export. The recorded fix passed all 47 tests in these suites.
 
