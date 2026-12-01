@@ -184,7 +184,7 @@ for (const engine of ['chromium', 'webkit']) {
     });
   }
 
-  test(`${engine}: font, spacing, gap, mode and selection controls still update and persist without layout animations`, async t => {
+  test(`${engine}: font, spacing and gap controls update and persist without layout animations`, async t => {
     const { page, surface, errors } = await reader(t, engine);
     await surface.getByTitle('Settings', { exact: true }).tap();
     const panel = page.getByRole('dialog', { name: 'Settings', exact: true });
@@ -217,18 +217,13 @@ for (const engine of ['chromium', 'webkit']) {
       return [...transition(node), ...transition(text || node.parentElement)];
     }));
     assert.ok(properties.every(property => !/\ball\b|font-size|line-height|margin/.test(property)), 'font and spacing must apply immediately, without per-frame layout');
-    await panel.getByRole('button', { name: 'Select All', exact: true }).tap();
-    assert.equal(await surface.locator('[data-bible-verse][data-selected="true"]').count(), 176);
-    await panel.getByRole('button', { name: 'Deselect All', exact: true }).tap();
-    await page.waitForFunction(() => document.querySelectorAll('[data-bible-verse][data-selected="true"]').length === 0);
-    assert.equal(await surface.locator('[data-bible-verse][data-selected="true"]').count(), 0);
-    await panel.getByRole('button', { name: 'Vertical', exact: true }).tap();
-    assert.equal(await surface.locator('.bible-verse').count(), 176);
-    assert.equal(await panel.isVisible(), true, 'changing mode must keep settings open');
+    for (const name of ['Vertical', 'Continuous', 'Select All', 'Deselect All']) {
+      assert.equal(await panel.getByRole('button', { name, exact: true }).count(), 0);
+    }
     await page.reload();
     await surface.getByTitle('Settings', { exact: true }).waitFor();
-    assert.equal(await surface.locator('.bible-verse').count(), 176);
-    assert.equal(await surface.locator('.bible-verse p').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize)), fontBefore + 2);
+    assert.equal(await surface.locator('[data-bible-verse]').count(), 176);
+    assert.equal(await verse.evaluate(node => parseFloat(getComputedStyle(node).fontSize)), fontBefore + 2);
     assert.deepEqual(errors, []);
   });
 

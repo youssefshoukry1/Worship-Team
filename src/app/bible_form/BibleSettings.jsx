@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignJustify, Check, Download, List, Loader2, SlidersHorizontal, X } from 'lucide-react';
+import { Check, Download, Loader2, SlidersHorizontal, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import styles from './BibleSettings.module.css';
 import { createDeferredFeature } from '../components/DeferredFeature';
@@ -15,7 +15,7 @@ const AiStudyModeSettings = createDeferredFeature(
 );
 
 // Opening this surface owns only its own state, never the chapter's render.
-export default function BibleSettings({ ref, controller, containerRef, onDeselectAll, userId, children }) {
+export default function BibleSettings({ ref, controller, containerRef, userId, children }) {
   const { t, language } = useLanguage();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
@@ -33,9 +33,8 @@ export default function BibleSettings({ ref, controller, containerRef, onDeselec
   const {
     availableTranslations, downloadedTranslations, isDownloadingTranslation,
     bibleTranslation, setBibleTranslation, toggleDownloadTranslation,
-    bibleViewMode, handleSetBibleViewMode, bibleVerseFontSize, setBibleVerseFontSize,
+    bibleViewMode, bibleVerseFontSize, setBibleVerseFontSize,
     bibleVerseSpacing, handleSetBibleVerseSpacing, bibleVerseGap, handleSetBibleVerseGap,
-    setBibleSelectedVerseIds, bibleModalVerses,
   } = controller;
   const visibleTranslations = availableTranslations.filter(code =>
     filter === 'All' || (filter === 'AR' ? ARABIC_TRANSLATIONS : ENGLISH_TRANSLATIONS).has(code)
@@ -282,39 +281,8 @@ export default function BibleSettings({ ref, controller, containerRef, onDeselec
                 </span>
                 <div className="p-2 rounded-xl border bg-black/30 border-white/10 space-y-2">
 
-                  {/* View Mode */}
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-bold text-gray-300 shrink-0">
-                      {language === 'ar' ? 'العرض' : 'Mode'}
-                    </span>
-                    <div className="flex items-center bg-black/20 border border-white/10 rounded-lg p-0.5 gap-0.5 min-w-0">
-                      <button
-                        onClick={() => handleSetBibleViewMode('list')}
-                        className={`px-1 sm:px-1.5 py-0.5 rounded flex items-center justify-center gap-0.5 sm:gap-1 text-[9px] sm:text-[10px] font-bold transition-colors shrink-0 ${bibleViewMode === 'list'
-                          ? 'bg-sky-500 text-white shadow-sm'
-                          : 'text-white/50 hover:text-white'
-                          }`}
-                        title={t("listViewTitle")}
-                      >
-                        <List className="w-2.5 h-2.5 shrink-0" />
-                        <span>{t("vertical")}</span>
-                      </button>
-                      <button
-                        onClick={() => handleSetBibleViewMode('paragraph')}
-                        className={`px-1 sm:px-1.5 py-0.5 rounded flex items-center justify-center gap-0.5 sm:gap-1 text-[9px] sm:text-[10px] font-bold transition-colors min-w-0 ${bibleViewMode === 'paragraph'
-                          ? 'bg-sky-500 text-white shadow-sm'
-                          : 'text-white/50 hover:text-white'
-                          }`}
-                        title={t("continuousViewTitle")}
-                      >
-                        <AlignJustify className="w-2.5 h-2.5 shrink-0" />
-                        <span className="truncate">{t("continuous")}</span>
-                      </button>
-                    </div>
-                  </div>
-
                   {/* Font Size */}
-                  <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-white/5">
+                  <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[11px] font-bold text-gray-300">{t("font")}</span>
                     <div className="flex items-center border border-white/10 rounded-lg overflow-hidden bg-black/20">
                       <button
@@ -387,22 +355,6 @@ export default function BibleSettings({ ref, controller, containerRef, onDeselec
                       </div>
                     </div>
                   )}
-
-                  {/* Selection Actions */}
-                  <div className="flex items-center gap-1 pt-1.5 border-t border-white/5">
-                    <button
-                      onClick={() => setBibleSelectedVerseIds(new Set(bibleModalVerses.map(v => v._id)))}
-                      className="flex-1 py-1.5 text-[10px] font-bold rounded-md bg-black/20 hover:bg-black/40 border border-white/10 text-slate-200 transition-colors active:scale-95 text-center"
-                    >
-                      {t("selectAll")}
-                    </button>
-                    <button
-                      onClick={onDeselectAll}
-                      className="flex-1 py-1.5 text-[10px] font-bold rounded-md bg-black/20 hover:bg-black/40 border border-white/10 text-slate-300 transition-colors active:scale-95 text-center"
-                    >
-                      {t("deselectAll")}
-                    </button>
-                  </div>
 
                 </div>
               </div>

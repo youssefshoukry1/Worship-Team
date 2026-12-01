@@ -915,7 +915,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <BibleSettings ref={settingsRef} controller={controller} containerRef={readerSurfaceRef} onDeselectAll={closeSelectionPanel} userId={user_id}>
+                        <BibleSettings ref={settingsRef} controller={controller} containerRef={readerSurfaceRef} userId={user_id}>
                           {presenter && <div className="flex items-center"><LiveSessionButton presenter={presenter} /></div>}
                           {presenter && <LiveSessionPanel presenter={presenter} compact />}
                           {settingsActions}
