@@ -28,7 +28,7 @@
 .noteReadButton { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; height: 100%; padding: 28px 9px 8px; border: 0; border-radius: inherit; background: transparent; color: inherit; text-align: inherit; }
 .pinnedAvatar { display: flex; align-items: center; justify-content: center; flex: 0 0 20px; width: 20px; height: 20px; overflow: hidden; border: 1px solid #8ba3b740; border-radius: 50%; background: #102b39; color: #9cc9db; font-size: 8px; font-weight: 600; line-height: 1; pointer-events: none; }
 .pinnedAvatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.miniNote h3, .previewMeasures > span { flex-shrink: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; font-family: var(--font-ui-latin), var(--font-tajawal), sans-serif; margin: 0; font-size: 10px; font-weight: 500; line-height: 1.4; color: #d5deea; }
+.miniNote h3, .previewMeasures > span { flex-shrink: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; font-family: var(--font-sans); margin: 0; font-size: 10px; font-weight: 500; line-height: 1.4; color: #d5deea; }
 .previewMeasures { height: 0; flex: none; overflow: hidden; visibility: hidden; }
 .previewMeasures > span { -webkit-line-clamp: 7; }
 .previewMeasures > [data-preview-size="9"] { font-size: 9px; }
@@ -107,10 +107,10 @@
 .dialogTop { position: sticky; z-index: 4; top: 0; display: flex; justify-content: space-between; align-items: center; min-height: 50px; padding: 10px 17px; border-bottom: 1px solid #ffffff0a; background: rgb(var(--app-panel-rgb) / .97); color: #a9b7c8; font-size: 12px; font-weight: 500; }
 .iconButton { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 8px; color: #8192a7; background: #ffffff04; }
 .iconButton:hover { background: #ffffff0b; color: #e2e8f0; }
-.noteWriting { display: block; flex: 1; width: 100%; min-height: 100px; margin: 0; padding: 0; resize: none; border: 0; border-radius: 0; background: transparent; color: #d5deea; font-family: var(--font-ui-latin), var(--font-tajawal), sans-serif; font-size: 18px; font-weight: 400; line-height: 1.75; scrollbar-width: thin; scrollbar-color: #ffffff15 transparent; box-shadow: none; }
+.noteWriting { display: block; flex: 1; width: 100%; min-height: 100px; margin: 0; padding: 0; resize: none; border: 0; border-radius: 0; background: transparent; color: #d5deea; font-family: var(--font-sans); font-size: 18px; font-weight: 400; line-height: 1.75; scrollbar-width: thin; scrollbar-color: #ffffff15 transparent; box-shadow: none; }
 .noteWriting::placeholder { color: #52657b; opacity: 1; }
 .dialog .noteWriting:focus-visible { outline: none; }
-.noteWriting:dir(rtl) { font-family: var(--font-tajawal), sans-serif; font-size: 18px; }
+.noteWriting[lang="ar"] { font-size: 18px; }
 .existingTitle { color: #d8e3ed; font-size: 17px; font-weight: 600; margin: 6px 0 13px; }
 .noteCount { font-size: 9px; color: #71849a; }
 .draftStatus { display: flex; align-items: center; gap: 4px; color: #546e80; font-size: 9px; }
@@ -131,8 +131,16 @@
 .expandedNote .expandedPin { top: -12px; left: 4px; width: 23px; height: 23px; }
 .expandedText { flex: 1; min-height: 0; min-width: 0; overflow: hidden; font-size: var(--note-font-size, 18px); }
 .expandedText h2 { color: #d5deea; font-size: 1.0556em; font-weight: 550; line-height: 1.6; margin: 0 0 .75em; overflow-wrap: anywhere; }
-.fullStory { white-space: pre-wrap; color: #d5deea; font-size: 1em; line-height: 1.75; overflow-wrap: anywhere; margin: 0; }
-.fullStory:dir(rtl) { font-family: var(--font-tajawal), sans-serif; font-size: 1.1111em; }
+.fullStory { font-family: var(--font-sans); white-space: pre-wrap; color: #d5deea; font-size: 1em; line-height: 1.75; overflow-wrap: anywhere; margin: 0; }
+.fullStory[lang="ar"] { font-size: 1.1111em; }
+
+/* Use the Arabic face first for both the rendered preview and its fitting probes. */
+.noteWriting[lang="ar"],
+.fullStory[lang="ar"],
+.miniNote h3[lang="ar"],
+.previewMeasures > span[lang="ar"] {
+  font-family: var(--font-noto-naskh-arabic), var(--font-sans);
+}
 .expandedText .attachedVerse { gap: .5em; padding: .65em; margin-top: .7em; }
 .expandedText .attachedVerse > svg { width: 1em; height: 1em; margin-top: .15em; }
 .expandedText .attachedVerse p { font-size: .85em; }

@@ -12,6 +12,7 @@ import NoteActionsMenu from './NoteActionsMenu';
 import NoteReactors from './NoteReactors';
 import useFittedNote from './useFittedNote';
 import { useNoteReactorsStore } from './TestimonyFeedProvider';
+import { noteTextLanguage } from './noteContent';
 import { formatNoteTime } from './noteTime';
 import useNoteSheetDrag from './useNoteSheetDrag';
 import useNoteSheetOpen from './useNoteSheetOpen';
@@ -74,7 +75,7 @@ export default function TestimonyReader({ item, userId, token, onReaction, onClo
       <div inert={showReactors ? true : undefined} ref={setNoteText} className={styles.expandedText} aria-label="Testimony text">
 
         {!item.body.startsWith(item.title) && <h2 dir="auto">{item.title}</h2>}
-        <p className={styles.fullStory} dir="auto">{item.body}</p>
+        <p className={styles.fullStory} dir="auto" lang={noteTextLanguage(item.body)}>{item.body}</p>
         {item.verse?.reference && <div className={styles.attachedVerse}><BookOpen size={15} /><blockquote dir="auto"><p>{item.verse.text}</p><cite>{item.verse.reference}</cite></blockquote></div>}
         {error && <p className={styles.error} role="alert">{error}</p>}
       </div>

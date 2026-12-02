@@ -24,9 +24,30 @@ test('a cached chapter opens before presentation and reuses its rendered verses 
   await firstVerse.evaluate(node => { node.__presentedChapter = true; });
   assert.equal(roomChecks, 0);
   assert.equal(await page.locator('[data-feature="hymn-presentation"]').count(), 0);
-  await surface.getByTitle('Data Show', { exact: true }).click();
+  let releaseChunks;
+  const gate = new Promise(resolve => { releaseChunks = resolve; });
+  await page.route('**/_next/static/chunks/*.js', async route => {
+    await gate;
+    await route.fallback();
+  });
+  const placeholder = page.locator('[data-page-skeleton="presentation"]');
+  let versePlaceholderCenter;
+  try {
+    await surface.getByTitle('Data Show', { exact: true }).click();
+    await placeholder.waitFor();
+    const versePlaceholder = placeholder.locator('[data-presentation-verse-placeholder]:visible');
+    const rect = await versePlaceholder.boundingBox();
+    versePlaceholderCenter = rect.y + rect.height / 2;
+    assert.equal(await placeholder.locator('.grid').count(), 0);
+    assert.equal(await page.getByText(/^Loading presentation/).count(), 0);
+  } finally {
+    releaseChunks();
+  }
   const presentation = page.locator('[data-feature="hymn-presentation"]');
   await presentation.waitFor();
+  await placeholder.waitFor({ state: 'detached' });
+  const slide = await presentation.locator('#mobileSlideArea').boundingBox();
+  assert.ok(Math.abs(versePlaceholderCenter - (slide.y + slide.height / 2)) < 10);
   await presentation.getByText(passage[0].text.trim(), { exact: false }).first().waitFor();
   await page.waitForFunction(() => !localStorage.getItem('myLivePresentationId'));
   assert.equal(roomChecks, 1);

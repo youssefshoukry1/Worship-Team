@@ -81,6 +81,10 @@
 .blurSlider input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #38bdf8; box-shadow: none; }
 .blurSlider input:focus-visible::-webkit-slider-thumb { outline: 2px solid #bae6fd; outline-offset: 3px; }
 .blurSlider input:focus-visible::-moz-range-thumb { outline: 2px solid #bae6fd; outline-offset: 3px; }
+.prayerPage textarea[data-prayer-editor]:dir(rtl) {
+    font-size: 16px;
+    line-height: 1.6;
+}
 .prayerPage[data-private-writing="true"] textarea {
     color: transparent !important;
     -webkit-text-fill-color: transparent;

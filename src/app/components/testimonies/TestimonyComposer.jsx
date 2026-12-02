@@ -7,7 +7,7 @@ import OfflineAvatar from '../OfflineAvatar';
 import { announceTestimonyChange, NOTE_ACTIVE_MESSAGE, testimonyRequest } from './testimonyApi';
 import { showToast } from '../ToastContainer';
 import styles from './testimonies.module.css';
-import { NOTE_CHARACTER_LIMIT, noteContentLength } from './noteContent';
+import { NOTE_CHARACTER_LIMIT, noteContentLength, noteTextLanguage } from './noteContent';
 import useNoteEditWindow, { noteCanEdit } from './useNoteEditWindow';
 
 const newClientId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -74,7 +74,7 @@ export default function TestimonyComposer({ token, userId, author, editing, onCl
       <Pin className={`${styles.pin} ${styles.expandedPin}`} strokeWidth={1.8} aria-hidden="true" />
       <div className={styles.composerContent}>
         {editing && draft.title && !editing.body.startsWith(editing.title) && <h2 className={styles.existingTitle} dir="auto">{draft.title}</h2>}
-        <textarea ref={bodyRef} data-autofocus className={styles.noteWriting} aria-label="Your testimony" aria-describedby="testimony-character-count" aria-invalid={overLimit || undefined} dir="auto" value={draft.body} maxLength={bodyLimit} minLength={1} required disabled={busy} onChange={event => setDraft(previous => ({ ...previous, body: event.target.value }))} />
+        <textarea ref={bodyRef} data-autofocus className={styles.noteWriting} aria-label="Your testimony" aria-describedby="testimony-character-count" aria-invalid={overLimit || undefined} dir="auto" lang={noteTextLanguage(draft.body)} value={draft.body} maxLength={bodyLimit} minLength={1} required disabled={busy} onChange={event => setDraft(previous => ({ ...previous, body: event.target.value }))} />
         {draft.reference && <div className={styles.attachedVerse}>
           <BookOpen size={15} /><blockquote dir="auto"><p>{draft.verseText}</p><cite>{draft.reference}</cite></blockquote>
           <button type="button" aria-label="Remove verse" disabled={busy} onClick={() => setDraft(previous => ({ ...previous, reference: '', verseText: '' }))}><X size={15} /></button>

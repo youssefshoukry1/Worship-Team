@@ -7,16 +7,10 @@ import { useState } from 'react';
 import { PlusCircle, X, Search, Eye, EyeOff, Tv2, Mic, MicOff, ChevronDown, Loader2, Moon, RotateCcw, ZoomOut, ZoomIn } from 'lucide-react';
 import { buildHymnPresentationSlides } from '../utils/hymnSlides';
 
-const CONTROLS_COLLAPSED_KEY = 'taspe7_presentation_controls_collapsed';
+import { PRESENTATION_CONTROLS_COLLAPSED_KEY, readPresentationControlsCollapsed } from '../presentation/presentationControlsPreference';
 
 export default function HymnPresentation({ view }) {
-  const [controlsCollapsed, setControlsCollapsed] = useState(() => {
-    try {
-      return typeof window !== 'undefined' && localStorage.getItem(CONTROLS_COLLAPSED_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [controlsCollapsed, setControlsCollapsed] = useState(readPresentationControlsCollapsed);
   const {
     bibleModalBook,
     bibleModalBooks,
@@ -82,7 +76,7 @@ export default function HymnPresentation({ view }) {
     const collapsed = !controlsCollapsed;
     setControlsCollapsed(collapsed);
     try {
-      localStorage.setItem(CONTROLS_COLLAPSED_KEY, String(collapsed));
+      localStorage.setItem(PRESENTATION_CONTROLS_COLLAPSED_KEY, String(collapsed));
     } catch { /* Keep the toggle usable when browser storage is unavailable. */ }
     if (!collapsed) {
       requestAnimationFrame(() => {

@@ -6,3 +6,7 @@ export function noteContentLength({ title = '', body = '', verse } = {}) {
   return text.length + (text.startsWith(heading) ? 0 : heading.length)
     + (verse?.text?.trim().length || 0) + (verse?.reference?.trim().length || 0);
 }
+
+export function noteTextLanguage(text) {
+    return /[\p{Script=Arabic}]/u.test(text ?? '') ? 'ar' : undefined;
+}

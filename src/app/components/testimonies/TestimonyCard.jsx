@@ -3,6 +3,7 @@
 import { Pin } from 'lucide-react';
 import { memo, useLayoutEffect, useRef } from 'react';
 import { observeNotePreview } from './fitNotePreview';
+import { noteTextLanguage } from './noteContent';
 import { formatNoteTime } from './noteTime';
 import OfflineAvatar from '../OfflineAvatar';
 import styles from './testimonies.module.css';
@@ -17,6 +18,7 @@ export default memo(function TestimonyCard({ item, onRead, index = 0, hideAuthor
   const preview = body
     ? (body.startsWith(title) ? body : `${title} ${body}`)
     : title;
+  const language = noteTextLanguage(preview);
   const buttonRef = useRef(null);
   const fittedText = useRef(null);
   useLayoutEffect(() => {
@@ -26,10 +28,10 @@ export default memo(function TestimonyCard({ item, onRead, index = 0, hideAuthor
   return <article data-rail-note={item._id} data-profile-note={isFeed ? undefined : item._id} className={styles.miniCard} style={{ '--tilt': `${[-1.5, 1, -.8][index % 3]}deg` }}>
     <div data-note-surface data-unread={unread || undefined} className={`${styles.miniNote} ${hideAuthor ? styles.withoutAuthor : ''} ${styles[item.style] || styles.olive}`}>
       <button ref={buttonRef} type="button" className={styles.noteReadButton} aria-label={`Read testimony: ${item.title}`} onClick={event => onRead(item, event.currentTarget)}>
-        <h3 dir="auto">{preview}</h3>
+        <h3 dir="auto" lang={language}>{preview}</h3>
         <span className={styles.previewMeasures} aria-hidden="true">
-          <span dir="auto" data-preview-size="10">{preview}</span>
-          <span dir="auto" data-preview-size="9">{preview}</span>
+          <span dir="auto" lang={language} data-preview-size="10">{preview}</span>
+          <span dir="auto" lang={language} data-preview-size="9">{preview}</span>
         </span>
       </button>
       {!hideAuthor && <div className={styles.miniAuthor}>

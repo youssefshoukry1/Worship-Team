@@ -739,7 +739,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                             maxLength={512}
                             value={bibleSearchQuery}
                             onChange={(e) => setBibleSearchQuery(e.target.value)}
-                            placeholder="ابحث بعمق..."
+                            placeholder={language === 'ar' ? 'ابحث بعمق...' : 'Search in depth...'}
                             className="w-full h-full pl-4 pr-8 py-2 bg-transparent text-sm text-white placeholder-gray-400/70 
                                  outline-none relative z-10 font-light tracking-wide"
                           />
