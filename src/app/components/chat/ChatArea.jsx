@@ -639,6 +639,8 @@ export default function ChatArea({ messages, currentUserId, loading, socket, act
                                         </div>
                                     ) : msg.type === 'audio' && msg.mediaUrl ? (
                                         <div className="pb-4"><AudioMessage mediaUrl={msg.mediaUrl} messageId={msg._id || msg.createdAt} /></div>
+                                    ) : isSticker && msg.mediaUrl ? (
+                                        <StickerMessage msg={msg} />
                                     ) : msg.type === 'image' && msg.mediaUrl ? (
                                         <div className="pb-4"><ImageMessage msg={msg} /></div>
                                     ) : ['file', 'document'].includes(msg.type) && msg.mediaUrl ? (

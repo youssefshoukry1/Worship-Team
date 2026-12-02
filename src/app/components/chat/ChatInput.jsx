@@ -30,7 +30,7 @@ const DEFAULT_STICKERS = [
     { id: '5', name: 'Mind Blown', url: 'https://cdn-icons-png.flaticon.com/512/4712/4712038.png' },
 ];
 
-export default function ChatInput({ onSendMessage, disabled, token, replyingTo, onCancelReply, onTyping }) {
+export default function ChatInput({ onSendMessage, disabled, token, teamId, replyingTo, onCancelReply, onTyping }) {
     const [text, setText] = useState('');
     
     // Voice Recording & Drag States
@@ -60,6 +60,14 @@ export default function ChatInput({ onSendMessage, disabled, token, replyingTo, 
     const [pickerTab, setPickerTab] = useState('emoji'); // 'emoji' or 'sticker'
     const [stickers, setStickers] = useState(DEFAULT_STICKERS);
     const [stickerSearch, setStickerSearch] = useState('');
+    const stickerPreviews = useRef(new Set());
+    useEffect(() => {
+        const previews = stickerPreviews.current;
+        return () => {
+            previews.forEach(url => URL.revokeObjectURL(url));
+            previews.clear();
+        };
+    }, []);
 
     const mediaRecorderRef = useRef(null);
     const audioChunksRef = useRef([]);
@@ -151,22 +159,26 @@ export default function ChatInput({ onSendMessage, disabled, token, replyingTo, 
         if (!file || !token) return;
 
         const stickerUrl = URL.createObjectURL(file);
+        stickerPreviews.current.add(stickerUrl);
         const newSticker = {
             id: Date.now().toString(),
             name: file.name,
-            url: stickerUrl
+            url: stickerUrl,
+            pending: true,
+            teamId
         };
         setStickers((prev) => [newSticker, ...prev]);
         try {
             const res = await axios.post(`${getApiBaseUrl()}/chat/upload-url`,
-                { fileSize: file.size, type: 'sticker', mimeType: file.type, fileName: file.name },
+                { teamId, fileSize: file.size, type: 'sticker', mimeType: file.type, fileName: file.name },
                 { headers: { Authorization: `Bearer ${token}` } }
             );
             await axios.put(res.data.uploadUrl, file, { headers: { 'Content-Type': file.type } });
-            setStickers((prev) => prev.map(sticker => sticker.id === newSticker.id ? { ...sticker, url: res.data.fileUrl } : sticker));
-            URL.revokeObjectURL(stickerUrl);
+            setStickers((prev) => prev.map(sticker => sticker.id === newSticker.id ? { ...sticker, pending: false, mediaReference: res.data.fileUrl } : sticker));
         } catch (err) {
             console.error("Sticker upload failed:", err);
+            URL.revokeObjectURL(stickerUrl);
+            stickerPreviews.current.delete(stickerUrl);
             setStickers((prev) => prev.filter(sticker => sticker.id !== newSticker.id));
         }
         if (e.target) e.target.value = '';
@@ -267,7 +279,7 @@ export default function ChatInput({ onSendMessage, disabled, token, replyingTo, 
             setIsUploading(true);
             try {
                 const res = await axios.post(`${getApiBaseUrl()}/chat/upload-url`, 
-                    { fileSize: blob.size, type: 'audio' },
+                    { teamId, fileSize: blob.size, type: 'audio', mimeType: blob.type },
                     { headers: { Authorization: `Bearer ${token}` } }
                 );
                 const { uploadUrl, fileUrl } = res.data;
@@ -343,7 +355,7 @@ export default function ChatInput({ onSendMessage, disabled, token, replyingTo, 
         const uploadFn = async () => {
             try {
                 const res = await axios.post(`${getApiBaseUrl()}/chat/upload-url`,
-                    { fileSize: file.size, type: 'file', mimeType: file.type, fileName: file.name },
+                    { teamId, fileSize: file.size, type: 'file', mimeType: file.type, fileName: file.name },
                     { headers: { Authorization: `Bearer ${token}` } }
                 );
                 await axios.put(res.data.uploadUrl, file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } });
@@ -393,7 +405,7 @@ export default function ChatInput({ onSendMessage, disabled, token, replyingTo, 
                 if (!blob) throw new Error("Image compression failed");
 
                 const res = await axios.post(`${getApiBaseUrl()}/chat/upload-url`, 
-                    { fileSize: blob.size, type: 'image' },
+                    { teamId, fileSize: blob.size, type: 'image', mimeType: blob.type },
                     { headers: { Authorization: `Bearer ${token}` } }
                 );
                 const { uploadUrl, fileUrl } = res.data;
@@ -687,7 +699,8 @@ export default function ChatInput({ onSendMessage, disabled, token, replyingTo, 
                                                 {filteredStickers.map((sticker) => (
                                                     <button
                                                         key={sticker.id}
-                                                        onClick={() => handleSendSticker(sticker.url)}
+                                                        disabled={sticker.pending || (sticker.teamId && sticker.teamId !== teamId)}
+                                                        onClick={() => handleSendSticker(sticker.mediaReference || sticker.url)}
                                                         className="aspect-square p-2 bg-app-raised/40 hover:bg-app-raised border border-slate-700/40 hover:border-sky-500/50 rounded-xl flex items-center justify-center transition-colors group"
                                                     >
                                                         <img 

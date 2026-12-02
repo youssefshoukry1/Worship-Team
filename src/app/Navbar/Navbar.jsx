@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState, useContext } from "react";
 import { motion, AnimatePresence, easeOut } from "framer-motion";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { Globe, ChevronDown, Mic, Music, LogOut, LogIn, ShieldAlert } from "lucide-react";
+import { Globe, ChevronDown, Mic, Music, LogOut, LogIn } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
 // Adjust import according to your file structure
 import { UserContext } from "../context/User_Context";
@@ -15,7 +15,7 @@ import useNavbarIntro from "./useNavbarIntro";
 
 export default function Navbar() {
     const pathname = usePathname();
-    if (pathname?.startsWith('/presentation') || pathname?.startsWith('/chat_team') || pathname?.startsWith('/Trainings')) return null;
+    if (pathname?.startsWith('/presentation')) return null;
     return <NavbarContent />;
 }
 
@@ -176,25 +176,6 @@ function NavbarContent() {
                     </motion.li>
                 ))}
 
-
-                {/* Admin Tasks Link (WEBSITE_ADMIN or PROGRAMER) */}
-                {isLogin && UserRole &&
-                    ["WEBSITE_ADMIN", "PROGRAMER", "MUSIC_ADMIN"].includes(UserRole) && (
-                        <motion.li variants={itemVariants} className="list-none ml-2">
-                            <Link
-                                href="/Website_Admin_Profile"
-                                className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all duration-300 border border-white/10
-                                ${pathname === "/Website_Admin_Profile"
-                                        ? "bg-rose-500/20 text-rose-400 border-rose-500/30 shadow-[0_0_15px_rgba(244,63,94,0.3)]"
-                                        : "bg-white/5 text-gray-300 hover:text-white hover:bg-rose-500/20 hover:border-rose-500/30 hover:shadow-[0_0_10px_rgba(244,63,94,0.2)]"
-                                    }`}
-                                title={t("adminTasks")}
-
-                            >
-                                <ShieldAlert size={18} />
-                            </Link>
-                        </motion.li>
-                    )}
 
                 {isLogin && UserRole === 'PROGRAMER' && (
                     <motion.li variants={itemVariants} className="list-none">

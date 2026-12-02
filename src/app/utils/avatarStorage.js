@@ -1,3 +1,4 @@
+import { getApiBaseUrl } from './apiBase';
 import localforage from 'localforage';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
@@ -194,7 +195,13 @@ async function persistAvatarDownload(userKey, remoteUrl) {
 
   if (!avatarDownloads.has(downloadKey)) {
     const download = (async () => {
-      const response = await fetch(remoteUrl, { cache: 'no-cache' });
+      let url = remoteUrl;
+      if (url.startsWith(getApiBaseUrl() + '/users/profile-photo/media/')) {
+        const ticket = await fetch(url + '?download=1', { cache: 'no-cache' });
+        if (!ticket.ok) throw new Error('Profile photo unavailable');
+        ({ downloadUrl: url } = await ticket.json());
+      }
+      const response = await fetch(url, { cache: 'no-cache' });
       if (!response.ok) throw new Error(`Avatar download failed (${response.status})`);
       const blob = await response.blob();
       if (!blob.type.startsWith('image/')) throw new Error('Avatar response is not an image');

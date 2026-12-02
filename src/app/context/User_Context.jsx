@@ -164,8 +164,6 @@ export default function UserContextProvider({ children }) {
 
   useEffect(() => {
     if (isLogin) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      refreshTeams();
       syncFcmTokenWithBackend();
     }
   }, [isLogin]);

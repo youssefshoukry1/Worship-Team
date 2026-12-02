@@ -89,7 +89,7 @@ export default function FileMessage({ msg }) {
     
     const Icon = isAudio ? Music : isImage ? FileImage : isVideo ? FileVideo : FileText;
     const name = msg.fileName || 'Shared file';
-    const fileSrc = localUrl || msg.mediaUrl;
+    const fileSrc = localUrl || (msg.mediaUrl?.startsWith('wasla-r2:') ? undefined : msg.mediaUrl);
 
     if (error) return <div className="mt-1 rounded-xl border border-white/10 bg-black/10 px-3 py-2 text-xs text-slate-400">File unavailable</div>;
 

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import localforage from 'localforage';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
+import { getApiBaseUrl } from '../utils/apiBase';
 
 const isNative = Capacitor.isNativePlatform();
 
@@ -28,6 +29,19 @@ const base64ToBlob = (base64, mimeType) => {
     const byteArray = new Uint8Array(byteNumbers);
     return new Blob([byteArray], { type: mimeType });
 };
+
+async function fetchMedia(mediaUrl) {
+    if (!mediaUrl.startsWith('wasla-r2:')) return fetch(mediaUrl);
+    const token = localStorage.getItem('user_Taspe7_Token');
+    const response = await fetch(getApiBaseUrl() + '/chat/media-download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ reference: mediaUrl }),
+    });
+    if (!response.ok) throw new Error('Media download unavailable');
+    const { downloadUrl } = await response.json();
+    return fetch(downloadUrl);
+}
 
 export function useLocalMedia(mediaUrl, messageId) {
     const [localUrl, setLocalUrl] = useState(null);
@@ -72,7 +86,7 @@ export function useLocalMedia(mediaUrl, messageId) {
                         }
                     } else {
                         // Fetch from R2 transit layer
-                        const response = await fetch(mediaUrl);
+                        const response = await fetchMedia(mediaUrl);
                         if (!response.ok) {
                             throw new Error('Media expired or not found on server.');
                         }
@@ -112,7 +126,7 @@ export function useLocalMedia(mediaUrl, messageId) {
                     let cachedBlob = await localforage.getItem(cacheKey);
 
                     if (!cachedBlob) {
-                        const response = await fetch(mediaUrl);
+                        const response = await fetchMedia(mediaUrl);
                         if (!response.ok) {
                             throw new Error('Media expired or not found on server.');
                         }

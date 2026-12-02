@@ -166,6 +166,7 @@ export default function ChatTeamPage() {
                         <ChatInput
                             disabled={!isConnected}
                             token={isLogin}
+                            teamId={activeTeamId}
                             replyingTo={replyingTo}
                             onCancelReply={() => setReplyingTo(null)}
                             onTyping={setTyping}
