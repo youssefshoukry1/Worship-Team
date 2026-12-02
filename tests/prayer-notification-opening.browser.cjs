@@ -968,6 +968,59 @@ test('prayer circle defers new activity while typing on a throttled CPU and keep
   } finally { await context.close(); }
 });
 
+test('reply love toggles from a sent prayer and its notification opens the friend reply', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const respondedAt = '2026-12-01T12:00:00.000Z';
+  const writes = [];
+  let loved = false;
+  try {
+    const page = await context.newPage();
+    await context.route('**/*', route => {
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      if (!pathname.endsWith('/reply-love')) return mockPrayerApi(route, base);
+      const headers = {
+        'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
+        'access-control-allow-methods': 'GET, PUT, OPTIONS',
+      };
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      const canReact = pathname.includes('/789/');
+      if (request.method() === 'PUT') {
+        const body = request.postDataJSON();
+        writes.push(body);
+        loved = body.loved;
+      }
+      return route.fulfill({ headers, json: { loved: canReact ? loved : true, respondedAt, canReact } });
+    });
+    const friendPrayer = received('reply-loved');
+    friendPrayer.sharedFrom = { ...friendPrayer.sharedFrom, status: 'confirmed',
+      responseWords: 'My reply to the friend', respondedAt };
+    await seed(page, [friendPrayer, { ...sent, sharedWith: { ...sent.sharedWith, status: 'confirmed',
+      responseWords: 'My friend replied', respondedAt } }], { controlledNavigation: true });
+    await page.goto(base + '/pray/?notificationType=PRAY_CONFIRMED&shareId=789');
+    const outgoing = page.locator('[data-prayer-id="sent-789"]');
+    await outgoing.getByRole('button', { name: 'Love this reply' }).click();
+    const lovedButton = outgoing.getByRole('button', { name: 'Remove love' });
+    await lovedButton.waitFor();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('button')).some(
+      button => button.getAttribute('aria-label') === 'Remove love' && !button.disabled));
+    assert.equal(await lovedButton.getAttribute('aria-pressed'), 'true');
+    assert.equal(await lovedButton.locator('svg').getAttribute('fill'), 'currentColor');
+    await lovedButton.click();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('button')).some(
+      button => button.getAttribute('aria-label') === 'Love this reply' && !button.disabled));
+    assert.deepEqual(writes, [{ loved: true, respondedAt }, { loved: false, respondedAt }]);
+
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('taspe7:open-prayer', {
+      cancelable: true, detail: { href: '/pray/?notificationType=PRAY_REPLY_LOVED&shareId=reply-loved' },
+    })));
+    const incoming = page.locator('[data-prayer-id="received-reply-loved"]');
+    await incoming.locator('[data-prayer-reply-text]').filter({ hasText: 'My reply to the friend' }).waitFor();
+    await incoming.getByRole('img', { name: 'Your reply was loved' }).waitFor();
+    assert.equal(await incoming.getByRole('button', { name: 'Remove love' }).count(), 0);
+  } finally { await context.close(); }
+});
+
 test('prayer circle reply notification waits for its payload before opening the sent prayer', async () => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   let release, requested, waitForReply = false;

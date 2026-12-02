@@ -10,13 +10,17 @@ final class PrayerNotificationIdentity {
     }
 
     static boolean supports(String type) {
-        return isFriendActivity(type) || "TESTIMONY_LOVED".equals(type) || "PRAY_SHARED".equals(type) || "PRAY_CONFIRMED".equals(type);
+        return isFriendActivity(type) || "TESTIMONY_LOVED".equals(type) || "PRAY_SHARED".equals(type) || "PRAY_CONFIRMED".equals(type) || "PRAY_REPLY_LOVED".equals(type);
     }
 
     static String destination(Map<String, String> data) {
         if ("TESTIMONY_LOVED".equals(data.get("type"))) {
             String note = data.getOrDefault("testimonyId", "");
             return note.matches("[a-fA-F0-9]{24}") ? "/friends/?note=" + note : "/friends/";
+        }
+        if ("PRAY_REPLY_LOVED".equals(data.get("type"))) {
+            String share = data.getOrDefault("shareId", "");
+            if (share.matches("[a-zA-Z0-9_-]{1,100}")) return "/pray/?notificationType=PRAY_REPLY_LOVED&shareId=" + share;
         }
         return isFriendActivity(data.get("type")) ? "/friends" : "/pray";
     }
@@ -31,7 +35,8 @@ final class PrayerNotificationIdentity {
     }
 
     static boolean isAnonymous(Map<String, String> data) {
-        return "PRAY_SHARED".equals(data.get("type")) && Boolean.parseBoolean(data.get("isAnonymous"));
+        String type = data.get("type");
+        return ("PRAY_SHARED".equals(type) || "PRAY_REPLY_LOVED".equals(type)) && Boolean.parseBoolean(data.get("isAnonymous"));
     }
 
     static String title(Map<String, String> data) {

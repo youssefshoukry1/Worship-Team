@@ -9,10 +9,10 @@ let source = fs.readFileSync(path.join(__dirname, '../src/app/utils/prayerNotifi
   .replaceAll('export function', 'function');
 source += fs.readFileSync(path.join(__dirname, '../src/app/utils/appNavigation.js'), 'utf8')
   .replace(/^import .*;$/gm, '').replaceAll('export function', 'function');
-vm.runInNewContext(source + ';globalThis.api = { prayerNotificationHref, navigateDocumentFallback, readPrayerNotificationTarget, findNotificationPrayer };', context);
+vm.runInNewContext(source + ';globalThis.api = { prayerNotificationHref, navigateDocumentFallback, readPrayerNotificationTarget, findNotificationPrayer, savedNotificationPrayer };', context);
 const api = context.api;
 test('shared prayer and reply taps preserve the target through native document navigation', () => {
-  for (const type of ['PRAY_SHARED', 'PRAY_CONFIRMED']) {
+  for (const type of ['PRAY_SHARED', 'PRAY_CONFIRMED', 'PRAY_REPLY_LOVED']) {
     const href = api.prayerNotificationHref({ type, shareId: 'share-123', url: '/' });
     assert.equal(href, `/pray/?notificationType=${type}&shareId=share-123`);
     api.navigateDocumentFallback(href);
@@ -52,4 +52,13 @@ test('a reply opens only the sent prayer for that share, never another prayer to
   assert.equal(api.findNotificationPrayer([received, other], target), null);
   assert.equal(api.findNotificationPrayer([received, other, sent], target), sent);
   assert.equal(api.findNotificationPrayer([sent], { type: 'PRAY_CONFIRMED', shareId: '' }), null);
+});
+
+test("a reply love opens the friend's own confirmed reply in a received prayer", () => {
+  const sent = { _id: 'sent', sharedWith: { shareId: '123', status: 'confirmed' } };
+  const received = { _id: 'received-123', sharedFrom: { shareId: '123', status: 'confirmed' } };
+  const target = { type: 'PRAY_REPLY_LOVED', shareId: '123' };
+  assert.equal(api.savedNotificationPrayer([sent, received], target), received);
+  assert.equal(api.savedNotificationPrayer([sent], target), null);
+  assert.equal(api.savedNotificationPrayer([{ ...received, sharedFrom: { ...received.sharedFrom, status: 'pending' } }], target), null);
 });

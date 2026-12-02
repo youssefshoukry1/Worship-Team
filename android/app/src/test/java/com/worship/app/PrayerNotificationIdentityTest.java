@@ -21,6 +21,18 @@ public class PrayerNotificationIdentityTest {
         assertEquals("Paula", PrayerNotificationIdentity.title(data));
     }
 
+    @Test public void replyLoveUsesStableShareTagAndPreservesAnonymity() {
+        Map<String, String> data = new HashMap<>();
+        data.put("type", "PRAY_REPLY_LOVED");
+        data.put("shareId", "shared-reply");
+        data.put("title", "Private Sender");
+        data.put("isAnonymous", "true");
+        assertTrue(PrayerNotificationIdentity.supports(data.get("type")));
+        assertEquals("anonymously user", PrayerNotificationIdentity.title(data));
+        assertEquals("prayer:PRAY_REPLY_LOVED:shared-reply", PrayerNotificationIdentity.notificationTag(data, "fallback"));
+        assertEquals("/pray/?notificationType=PRAY_REPLY_LOVED&shareId=shared-reply", PrayerNotificationIdentity.destination(data));
+    }
+
     @Test public void initialsSupportArabicHandlesAndEmptyNames() {
         assertEquals("P", PrayerNotificationIdentity.initial(" paula "));
         assertEquals("Y", PrayerNotificationIdentity.initial("@youssef"));

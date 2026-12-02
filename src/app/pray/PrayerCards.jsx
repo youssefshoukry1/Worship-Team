@@ -7,6 +7,7 @@ import { incomingPrayerActivity } from '../utils/prayerActivity';
 import { prayerCircleText, formatActivityTime } from './prayerCircleText';
 import { SavedPrayRecordings } from './PrayRecordings';
 import PrayerList from './PrayerList';
+import PrayerReplyLove from './PrayerReplyLove';
 import JournalList from './JournalList';
 import { PrayerCardsSkeleton } from '../components/PageSkeleton';
 import { usePrayerField } from './PrayerSessionProvider';
@@ -318,6 +319,8 @@ const PrayerCard = memo(function PrayerCard({ entry, canDelete, isExpanded, isUn
                                     <span className="text-[11px] text-[#00C2FF] font-semibold flex items-center gap-1.5">
                                         @{targetUsername} {t('prayReply')}
                                     </span>
+                                    <PrayerReplyLove active={pageActive && isExpanded} shareId={entry.sharedWith?.shareId}
+                                        respondedAt={entry.sharedWith?.respondedAt} />
                                 </div>
                                 <p data-prayer-reply-text dir="auto" className="text-xs text-slate-300 italic leading-relaxed whitespace-pre-wrap pl-2 border-l-2 border-[#00C2FF]/40">
                                     {entry.sharedWith?.responseWords || targetInfo.responseWords}
@@ -451,8 +454,10 @@ const PrayerCard = memo(function PrayerCard({ entry, canDelete, isExpanded, isUn
                                         <span className="text-[11px] text-[#00C2FF] font-semibold flex items-center gap-1.5">
                                             {t('prayYou')}
                                         </span>
+                                        <PrayerReplyLove received active={pageActive && !entry._sync} shareId={entry.sharedFrom?.shareId}
+                                            respondedAt={entry.sharedFrom?.respondedAt} />
                                     </div>
-                                    <p dir="auto" className="text-xs text-slate-300 italic leading-relaxed whitespace-pre-wrap pl-2 border-l-2 border-[#00C2FF]/40">
+                                    <p data-prayer-reply-text dir="auto" className="text-xs text-slate-300 italic leading-relaxed whitespace-pre-wrap pl-2 border-l-2 border-[#00C2FF]/40">
                                         {entry.sharedFrom?.responseWords}
                                     </p>
                                 </div>

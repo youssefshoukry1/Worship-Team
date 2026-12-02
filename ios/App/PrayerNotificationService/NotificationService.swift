@@ -29,10 +29,10 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDataD
         bestAttempt = content
         let info = content.userInfo
         guard let type = info["type"] as? String,
-              ["PRAY_SHARED", "PRAY_CONFIRMED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "TESTIMONY_LOVED"].contains(type) else {
+              ["PRAY_SHARED", "PRAY_CONFIRMED", "PRAY_REPLY_LOVED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "TESTIMONY_LOVED"].contains(type) else {
             finish(content); return
         }
-        anonymous = type == "PRAY_SHARED" && (info["isAnonymous"] as? String == "true" || info["isAnonymous"] as? Bool == true)
+        anonymous = (type == "PRAY_SHARED" || type == "PRAY_REPLY_LOVED") && (info["isAnonymous"] as? String == "true" || info["isAnonymous"] as? Bool == true)
         let name = (info["title"] as? String ?? content.title).trimmingCharacters(in: .whitespacesAndNewlines)
         senderName = anonymous ? "anonymously user" : (name.isEmpty ? "A friend" : name)
         content.title = senderName
@@ -42,6 +42,10 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDataD
         let noteID = info["testimonyId"] as? String ?? ""
         let validNote = noteID.range(of: "^[a-fA-F0-9]{24}$", options: .regularExpression) != nil
         content.userInfo["url"] = friendActivity ? "/friends" : testimonyActivity ? (validNote ? "/friends/?note=\(noteID)" : "/friends/") : "/pray"
+        if type == "PRAY_REPLY_LOVED", let share = info["shareId"] as? String,
+           share.range(of: "^[a-zA-Z0-9_-]{1,100}$", options: .regularExpression) != nil {
+            content.userInfo["url"] = "/pray/?notificationType=PRAY_REPLY_LOVED&shareId=\(share)"
+        }
         if anonymous { content.userInfo["avatarUrl"] = "" }
         let actorID = info["actorId"] as? String ?? request.identifier
         let targetID = testimonyActivity ? "\(noteID)-\(actorID)" : (info[friendActivity ? "actorId" : "shareId"] as? String ?? request.identifier)

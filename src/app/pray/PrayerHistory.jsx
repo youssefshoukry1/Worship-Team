@@ -461,7 +461,7 @@ export default function PrayerHistory({ actionsRef, pendingSave, historyStarted 
                 };
                 const target = targetOnly ? selectedTarget : null;
                 const result = await syncPrayerPages({ kind, active, targetOnly, deletedSince: sync.cursor,
-                    target: target?.type === (kind === 'replies' ? 'PRAY_CONFIRMED' : 'PRAY_SHARED') ? target.shareId : null,
+                    target: target && (kind === 'replies' ? target.type === 'PRAY_CONFIRMED' : target.type !== 'PRAY_CONFIRMED') ? target.shareId : null,
                     read: params => readTabJson(`${endpoint}?${new URLSearchParams(params)}`, token, { maxAge: 0 }),
                     download: (item, reply) => downloadPrayerPayload({ url: `${API_URL}/users/pray-time/inbox/payload/${encodeURIComponent(item.shareId)}${reply ? '?kind=reply' : ''}`,
                         token, shareId: item.shareId, isAnonymous: item.isAnonymous, reply }, active, targetOnly),
@@ -667,7 +667,7 @@ export default function PrayerHistory({ actionsRef, pendingSave, historyStarted 
                         active={activePrayTab === 'shared'} scope={`shared:${circleFilter}`}
                         targetId={listTarget?.scope === `shared:${circleFilter}` ? listTarget.id : circleFilter === 'all' ? notificationPrayerId : null}
                         targetKey={listTarget?.scope === `shared:${circleFilter}` ? listTarget.key : `notification:${notificationTarget?.key}`}
-                        targetReply={!listTarget && notificationTarget?.type === 'PRAY_CONFIRMED'}
+                        targetReply={!listTarget && ['PRAY_CONFIRMED', 'PRAY_REPLY_LOVED'].includes(notificationTarget?.type)}
                         renderItem={renderPrayer}
                         hasSnapshot={hasSnapshot} storageError={storageError} loadingLabel={t('loadingSavedPrayers')}
                     />

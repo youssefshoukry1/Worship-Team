@@ -1,4 +1,4 @@
-const PRAYER_TYPES = new Set(['PRAY_SHARED', 'PRAY_CONFIRMED']);
+const PRAYER_TYPES = new Set(['PRAY_SHARED', 'PRAY_CONFIRMED', 'PRAY_REPLY_LOVED']);
 let pendingOpen;
 
 // Hand off the latest tap across a lazy tab mount within this document.
@@ -55,5 +55,6 @@ export function findNotificationPrayer(prayers, target) {
 export function savedNotificationPrayer(prayers, target) {
     const prayer = findNotificationPrayer(prayers, target);
     if (target?.type === 'PRAY_CONFIRMED' && prayer?.sharedWith?.status !== 'confirmed') return null;
+    if (target?.type === 'PRAY_REPLY_LOVED' && prayer?.sharedFrom?.status !== 'confirmed') return null;
     return prayer;
 }

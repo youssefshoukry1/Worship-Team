@@ -42,11 +42,13 @@ export async function syncFcmTokenWithBackend(fcmToken) {
             && Boolean(core.Capacitor.isPluginAvailable?.('PrayerNotifications'));
         let androidFriendAvatar = false;
         let androidTestimonyAvatar = false;
+        let androidPrayerReplyAvatar = false;
         if (androidAvatar) {
             try {
                 const capabilities = await core.registerPlugin('PrayerNotifications').getCapabilities();
                 androidFriendAvatar = capabilities.friendAvatar === true;
                 androidTestimonyAvatar = capabilities.testimonyAvatar === true;
+                androidPrayerReplyAvatar = capabilities.prayerReplyAvatar === true;
             } catch { /* Older APKs receive standard FCM friend alerts. */ }
         }
         const response = await fetch(`${API_URL}/users/fcm-token`, {
@@ -55,7 +57,7 @@ export async function syncFcmTokenWithBackend(fcmToken) {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${token}`
             },
-            body: JSON.stringify({ fcmToken: tokenToSync, androidAvatar, androidFriendAvatar, androidTestimonyAvatar })
+            body: JSON.stringify({ fcmToken: tokenToSync, androidAvatar, androidFriendAvatar, androidTestimonyAvatar, androidPrayerReplyAvatar })
         });
         if (!response.ok) throw new Error(`Token registration failed: HTTP ${response.status}`);
         clearTimeout(retryTimer);
@@ -110,12 +112,15 @@ export async function initPushNotifications() {
                     return;
                 }
                 const prayerHref = prayerNotificationHref(data);
+                if (data?.type === 'PRAY_REPLY_LOVED') {
+                    window.dispatchEvent(new CustomEvent('taspe7:prayer-reply-love', { detail: { shareId: data.shareId } }));
+                }
                 if (prayerHref) {
                     const open = new CustomEvent('taspe7:open-prayer', {
                         detail: { href: prayerHref, notificationId: action.notification.id }, cancelable: true,
                     });
                     if (window.dispatchEvent(open)) navigateDocumentFallback(prayerHref);
-                    else window.dispatchEvent(new CustomEvent('taspe7:prayer-push', { detail: { type: data.type } }));
+                    else if (data.type !== 'PRAY_REPLY_LOVED') window.dispatchEvent(new CustomEvent('taspe7:prayer-push', { detail: { type: data.type } }));
                 } else if (typeof data?.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//')) {
                     navigateDocumentFallback(data.url);
                 }
@@ -169,6 +174,9 @@ export async function initPushNotifications() {
             if (friendNotificationHref(notification.data)) {
                 markFriendsCacheDirty(localStorage.getItem('user_Taspe7_ID'));
                 window.dispatchEvent(new Event('taspe7:friends-push'));
+            }
+            if (notification.data?.type === 'PRAY_REPLY_LOVED') {
+                window.dispatchEvent(new CustomEvent('taspe7:prayer-reply-love', { detail: { shareId: notification.data.shareId } }));
             }
             if (['PRAY_SHARED', 'PRAY_CONFIRMED', 'PRAY_DELETED'].includes(notification.data?.type)) {
                 window.dispatchEvent(new CustomEvent('taspe7:prayer-push', { detail: { type: notification.data.type } }));
