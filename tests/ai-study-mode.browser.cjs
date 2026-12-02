@@ -13,6 +13,54 @@ const journeyVerses = JSON.parse(fs.readFileSync(path.join(__dirname, '../public
   .sort((a, b) => a.verseNumber - b.verseNumber)
   .map(verse => ({ ...verse, _id: `journey-${verse.verseNumber}`, translation: 'AVD' }));
 
+test('the AI answer and renderer share one loading state when the chunk is slow', async t => {
+  const { page, surface } = await reader(t, 'chromium', { mode: 'list', platform: 'web' });
+  const directory = path.join(__dirname, '../out/_next/static/chunks');
+  const chunk = fs.readdirSync(directory).find(file => file.endsWith('.js') &&
+    fs.readFileSync(path.join(directory, file), 'utf8').includes('data-ai-response-scrollbar'));
+  assert.ok(chunk);
+  let releaseChunk, releaseAnswer, chunkStarted;
+  const chunkGate = new Promise(resolve => { releaseChunk = resolve; });
+  const answerGate = new Promise(resolve => { releaseAnswer = resolve; });
+  const started = new Promise(resolve => { chunkStarted = resolve; });
+  await page.route('**/' + chunk, async route => {
+    chunkStarted();
+    await chunkGate;
+    await route.fallback();
+  });
+  await page.route('**/ai/analyze-verse', async route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    await answerGate;
+    return route.fulfill({ headers, json: { success: true, explanation: 'The answer is ready.' } });
+  });
+
+  const card = page.locator('[data-bible-selection-panel]');
+  const loader = card.locator('[data-ai-response-loading]');
+  try {
+    await surface.locator('[data-bible-verse]').first().click();
+    await card.getByRole('button', { name: 'AI', exact: true }).click();
+    await card.getByRole('button', { name: 'Explanation', exact: true }).click();
+    // The chunk must start before the AI answer can finish.
+    await Promise.race([started, page.waitForTimeout(4000).then(() => { throw new Error('AI response chunk did not preload'); })]);
+    await loader.evaluate(node => { node.__originalLoader = true; });
+    const answer = page.waitForResponse(response => response.url().includes('/ai/analyze-verse') && response.request().method() === 'POST');
+    releaseAnswer();
+    await answer;
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-bible-selection-panel] button')).some(
+      button => button.textContent.trim() === 'AI' && !button.disabled));
+    assert.equal(await loader.evaluate(node => node.__originalLoader), true);
+    assert.equal(await card.getByText(/^Loading AI response/).count(), 0);
+    assert.equal(await card.locator('[data-ai-response-heading]').count(), 0);
+  } finally {
+    releaseAnswer();
+    releaseChunk();
+  }
+  await card.getByText('The answer is ready.', { exact: true }).waitFor();
+  assert.equal(await card.locator('[data-ai-response-heading]').isVisible(), true);
+  await loader.waitFor({ state: 'detached' });
+});
+
 for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: provider demand uses a concise Arabic message in the Arabic reader`, async t => {
     const { page, surface } = await reader(t, engine, { mode: 'list', platform: 'web', language: 'ar' });

@@ -17,7 +17,19 @@ import { LiveSessionButton, LiveSessionPanel } from '../components/LiveSession';
 import { createDeferredFeature } from '../components/DeferredFeature';
 import BibleChapter from './BibleChapter';
 
-const AiResponseText = createDeferredFeature(() => import('./AiResponseText'), 'AI response', { inline: true });
+let aiResponseModule;
+function loadAiResponse() {
+  return aiResponseModule ??= import('./AiResponseText').catch(error => {
+    aiResponseModule = undefined;
+    throw error;
+  });
+}
+const AiResponseText = createDeferredFeature(loadAiResponse, 'AI response', { inline: true });
+const aiResponseLoader = (
+  <div role="status" aria-label="Loading answer" data-ai-response-loading className="flex items-center justify-center py-6">
+    <WaslaWaveLogo className="w-14 h-auto" fast={true} />
+  </div>
+);
 const BibleCompare = createDeferredFeature(() => import('./BibleCompare'), 'comparison', { inline: true });
 
 function hsvToHex(h, s, v) {
@@ -56,175 +68,78 @@ function hexToHsv(hex) {
   return { h: Math.round(h * 360), s: Math.round(s * 100), v: Math.round(v * 100) };
 }
 
-function ColorCustomizer({
-  initialHex,
-  onSave,
-  onClose,
-  t
-}) {
-  const [hsv, setHsv] = useState(() => hexToHsv(initialHex));
-  const [hexInput, setHexInput] = useState(() => initialHex.toUpperCase());
-  const satValRef = useRef(null);
-  const hueBarRef = useRef(null);
+function ColorCustomizer({ initialHex, onSave, onClose, t, language }) {
+  const [color, setColor] = useState(() => ({ hsv: hexToHsv(initialHex), hexInput: initialHex.toUpperCase() }));
+  const { hsv, hexInput } = color;
+  const validHex = /^#?[0-9a-f]{6}$/i.test(hexInput);
+  const currentHex = validHex ? `#${hexInput.replace(/^#/, '').toUpperCase()}` : hsvToHex(hsv.h, hsv.s, hsv.v);
+  const ar = language === 'ar';
 
-  const currentHex = hsvToHex(hsv.h, hsv.s, hsv.v);
+  const updateColor = values => setColor(({ hsv: previous }) => {
+    const next = { ...previous, ...values };
+    return { hsv: next, hexInput: hsvToHex(next.h, next.s, next.v).toUpperCase() };
+  });
 
-  const updateSatVal = (e) => {
-    const rect = satValRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    const s = Math.round(x * 100);
-    const v = Math.round((1 - y) * 100);
-    setHsv(prev => {
-      const next = { ...prev, s, v };
-      const newHex = hsvToHex(next.h, next.s, next.v);
-      setHexInput(newHex.toUpperCase());
-      return next;
-    });
-  };
-
-  const updateHue = (e) => {
-    const rect = hueBarRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const h = Math.round(x * 360) % 360;
-    setHsv(prev => {
-      const next = { ...prev, h };
-      const newHex = hsvToHex(next.h, next.s, next.v);
-      setHexInput(newHex.toUpperCase());
-      return next;
-    });
-  };
-
-  const applyPreset = (presetHex) => {
-    const newHsv = hexToHsv(presetHex);
-    setHsv(newHsv);
-    setHexInput(presetHex.toUpperCase());
-  };
-
-  const handleHexInputChange = (e) => {
-    const val = e.target.value;
-    setHexInput(val);
-    if (/^#?[0-9a-fA-F]{6}$/.test(val)) {
-      const formatted = val.startsWith('#') ? val : `#${val}`;
-      setHsv(hexToHsv(formatted));
-    }
+  const updateShade = event => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+    updateColor({ s: Math.round(x * 100), v: Math.round((1 - y) * 100) });
   };
 
   return (
-    <div
-      onPointerDown={(e) => e.stopPropagation()}
-      onTouchStart={(e) => e.stopPropagation()}
-      className={`flex flex-col sm:flex-row gap-4 backdrop-blur-2xl text-white rounded-2xl p-4 border w-full max-w-[500px] select-none transition-colors bg-app-panel/95 border-white/10 shadow-[0_15px_50px_rgba(0,0,0,0.7)]`}
-      dir="rtl"
-    >
-      {/* 2D Saturation / Value Box & Hue Slider */}
-      <div className="flex flex-col gap-3 shrink-0" dir="ltr">
-        {/* Sat/Val 2D Box */}
+    <div data-bible-highlight-picker onPointerDown={event => event.stopPropagation()}
+      onTouchStart={event => event.stopPropagation()}
+      className="mx-auto grid w-full max-w-lg gap-3 rounded-xl border border-white/10 bg-app-page p-3 text-white">
+      <div className="grid gap-1.5" dir="ltr">
         <div
-          ref={satValRef}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.currentTarget.setPointerCapture(e.pointerId);
-            updateSatVal(e);
+          onPointerDown={event => {
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            updateShade(event);
           }}
-          onPointerMove={(e) => {
-            if (e.buttons > 0) updateSatVal(e);
+          onPointerMove={event => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) updateShade(event);
           }}
-          className="relative w-full sm:w-[230px] h-32 sm:h-[145px] rounded-xl overflow-hidden cursor-crosshair border border-white/15 touch-none shadow-inner"
-          style={{ backgroundColor: `hsl(${hsv.h}, 100%, 50%)` }}
-        >
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, #fff, transparent)' }} />
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, #000, transparent)' }} />
-
-          {/* Draggable Circle Cursor Thumb */}
-          <div
-            className="absolute w-5 h-5 rounded-full border-2 border-white shadow-[0_0_6px_rgba(0,0,0,0.8)] -translate-x-1/2 -translate-y-1/2 pointer-events-none transition-transform duration-75"
-            style={{
-              left: `${hsv.s}%`,
-              top: `${100 - hsv.v}%`,
-              backgroundColor: currentHex,
-            }}
-          />
-        </div>
-
-        {/* Hue Bar Slider */}
-        <div
-          ref={hueBarRef}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.currentTarget.setPointerCapture(e.pointerId);
-            updateHue(e);
-          }}
-          onPointerMove={(e) => {
-            if (e.buttons > 0) updateHue(e);
-          }}
-          className="relative w-full sm:w-[230px] h-5 rounded-full cursor-pointer border border-white/15 touch-none shadow-inner"
+          className="relative h-24 cursor-crosshair touch-none overflow-hidden rounded-lg border border-white/10 sm:h-28"
           style={{
-            background: 'linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%)',
+            background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), hsl(${hsv.h} 100% 50%)`,
           }}
         >
-          {/* Hue Slider Thumb */}
-          <div
-            className="absolute top-1/2 w-5 h-5 rounded-full bg-white border-2 border-slate-900 shadow-md -translate-x-1/2 -translate-y-1/2 pointer-events-none transition-transform duration-75"
-            style={{ left: `${(hsv.h / 360) * 100}%` }}
+          <span aria-hidden="true" className="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white ring-1 ring-black/40"
+            style={{ left: `${hsv.s}%`, top: `${100 - hsv.v}%`, backgroundColor: currentHex }} />
+        </div>
+        <div className="relative flex h-8 items-center">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-1 h-1.5 rounded-full"
+            style={{ background: 'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)' }} />
+          <input type="range" min={0} max={360} value={hsv.h}
+            aria-label={ar ? 'درجة اللون' : 'Hue'}
+            onChange={event => updateColor({ h: Number(event.target.value) })}
+            className="relative m-0 h-full w-full cursor-pointer appearance-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-sky-400 [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-slate-900 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-white"
           />
         </div>
       </div>
 
-      {/* Right Column: Preview, Hex info, Presets & Actions */}
-      <div className="flex flex-col flex-1 gap-3 justify-between">
-        {/* Color preview swatch + Hex Input */}
-        <div className="flex items-center gap-2.5">
-          <div
-            className="w-11 h-11 rounded-xl shadow-inner border border-white/20 shrink-0 transition-colors"
-            style={{ backgroundColor: currentHex }}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex h-9 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2 focus-within:border-sky-400/60" dir="ltr">
+          <span aria-hidden="true" className="size-5 shrink-0 rounded-md border border-white/10" style={{ backgroundColor: currentHex }} />
+          <span className="text-[10px] font-medium text-slate-400">HEX</span>
+          <input type="text" value={hexInput} maxLength={7} spellCheck={false}
+            aria-label="HEX" aria-invalid={!validHex || undefined}
+            onChange={event => {
+              const hexInput = event.target.value;
+              setColor(({ hsv }) => ({ hexInput, hsv: /^#?[0-9a-f]{6}$/i.test(hexInput) ? hexToHsv(hexInput) : hsv }));
+            }}
+            className="w-[7ch] bg-transparent font-mono text-xs text-white uppercase outline-none"
           />
-          <div className="flex-1 flex flex-col gap-1 bg-black/30 rounded-xl px-2.5 py-1.5 border border-white/5 shadow-inner">
-            <div className="flex justify-between items-center text-[10px] text-white/50 font-bold">
-              <span>HEX</span>
-              <span className="font-mono text-white/80">
-                RGB({parseInt(currentHex.slice(1, 3) || '0', 16)}, {parseInt(currentHex.slice(3, 5) || '0', 16)}, {parseInt(currentHex.slice(5, 7) || '0', 16)})
-              </span>
-            </div>
-            <input
-              type="text"
-              value={hexInput}
-              onChange={handleHexInputChange}
-              maxLength={7}
-              className="w-full bg-transparent font-mono text-xs text-white font-bold tracking-wider outline-none uppercase"
-            />
-          </div>
-        </div>
-
-        {/* Quick Presets */}
-        <div className="flex flex-wrap gap-1.5 py-0.5">
-          {['#f43f5e', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#0ea5e9', '#10b981', '#f59e0b'].map(hex => (
-            <button
-              key={hex}
-              onClick={(e) => { e.preventDefault(); applyPreset(hex); }}
-              className={`w-5 h-5 rounded-full border transition-transform hover:scale-125 shrink-0 shadow-sm ${currentHex.toLowerCase() === hex.toLowerCase() ? 'border-white scale-110 shadow-md' : 'border-white/20'
-                }`}
-              style={{ backgroundColor: hex }}
-              title={hex}
-            />
-          ))}
-        </div>
-
-        {/* Buttons */}
-        <div className="flex gap-2 pt-1">
-          <button
-            onClick={onClose}
-            className="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold transition-all active:scale-95"
-          >
-            {t("close")}
+        </label>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={onClose} className="h-9 rounded-lg px-3 text-xs font-medium text-slate-400 hover:bg-white/5 hover:text-white">
+            {t('close')}
           </button>
-          <button
-            onClick={() => onSave(currentHex)}
-            className="flex-[1.4] py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-black transition-all active:scale-95 shadow-[0_0_15px_rgba(56,189,248,0.3)]"
-          >
-            {t('setthecolor')}
+          <button type="button" disabled={!validHex} onClick={() => onSave(currentHex)}
+            className="h-9 rounded-lg bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40">
+            {ar ? 'تطبيق' : language === 'de' ? 'Anwenden' : 'Apply'}
           </button>
         </div>
       </div>
@@ -501,6 +416,16 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
   const actionResponseScroller = useRef(null);
 
   const isClosingActionPanel = useRef(false);
+  const [responseRendererPending, setResponseRendererPending] = useState(false);
+  const responseLoading = aiAnalysis.loading || (responseRendererPending && !aiAnalysis.error);
+  const startAiAnalysis = type => {
+    setResponseRendererPending(true);
+    void loadAiResponse().then(
+      () => setResponseRendererPending(false),
+      () => setResponseRendererPending(false),
+    );
+    void handleAiAnalysis(type);
+  };
   const hasAiResponse = Boolean(aiAnalysis.loading || aiAnalysis.text || aiAnalysis.error);
   const showHighlightPalette = !showAiOptions && !hasAiResponse && !noteModalConfig?.inline;
   const selectionPanelOpen = isOpen && bibleSelectedVerseIds.size > 0;
@@ -525,6 +450,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
         (stepY < 0 && response.scrollTop + response.clientHeight < response.scrollHeight - 1)
         || (stepY > 0 && response.scrollTop > 0)
       )) return;
+      if (event.target.closest('[data-bible-highlight-picker]')) return;
       const palette = event.target.closest('[data-bible-highlight-palette]');
       if (palette && Math.abs(dx) > Math.abs(dy) && palette.scrollWidth > palette.clientWidth) return;
       const journey = event.target.closest('[data-ai-journey-scroll]');
@@ -1158,7 +1084,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                       ].map(({ type, label, icon: IconComponent, color }) => (
                         <button
                           key={type}
-                          onClick={() => handleAiAnalysis(type)}
+                          onClick={() => startAiAnalysis(type)}
                           disabled={aiAnalysis.loading}
                           className={`flex-1 py-3 px-4 rounded-2xl bg-app-panel/50 hover:bg-black/20 transition-all duration-300 flex flex-col items-center justify-center gap-1.5 active:scale-95 disabled:opacity-40 group`}
                         >
@@ -1176,21 +1102,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                       data-ai-response
                     >
 
-                      <div className="flex items-center justify-between px-4 pt-3 pb-1">
-                        <div className="flex items-center gap-1.5">
-                          {!aiAnalysis.loading && (
-                            <>
-                              <WaslaWaveLogo className="w-10 h-auto shrink-0 animate-in fade-in duration-200" />
-                              {aiAnalysis.type === 'explain' ? (
-                                <CircleHelp className="w-4 h-4 text-sky-400 shrink-0" title="تفسير روحي" />
-                              ) : aiAnalysis.type === 'cross_reference' ? (
-                                <Link2 className="w-4 h-4 text-sky-400 shrink-0" title="مراجع كتابية" />
-                              ) : aiAnalysis.type === 'practical' ? (
-                                <Lightbulb className="w-4 h-4 text-sky-400 shrink-0" title="تطبيق عملي" />
-                              ) : null}
-                            </>
-                          )}
-                        </div>
+                      <div className="flex justify-end px-4 pt-3 pb-1">
                         <button
                           aria-label={language === 'ar' ? 'إغلاق إجابة الذكاء الاصطناعي' : 'Close AI response'}
                           onClick={clearAiAnalysis}
@@ -1201,11 +1113,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                       </div>
 
                       <div className="px-4 pb-4" dir="rtl">
-                        {aiAnalysis.loading ? (
-                          <div className="flex items-center justify-center py-6">
-                            <WaslaWaveLogo className="w-14 h-auto" fast={true} />
-                          </div>
-                        ) : aiAnalysis.error ? (
+                        {responseLoading ? aiResponseLoader : aiAnalysis.error ? (
                           <>
                             <p role="alert" lang={language} dir="auto" className="text-xs text-red-400 text-center py-3">{t(aiAnalysis.error)}</p>
                             {aiAnalysis.isLimit && !isLogin && (
@@ -1221,7 +1129,8 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                             {aiAnalysis.isLimit && isLogin && <div className="mt-2 flex justify-center"><button type="button" onClick={() => router.push('/plans')} className="inline-flex min-h-11 items-center justify-center rounded-full bg-sky-500 px-5 py-2 text-xs font-bold text-white hover:bg-sky-400">{language === 'ar' ? 'عرض الخطط' : 'View plans'}</button></div>}
                           </>
                         ) : (
-                          <AiResponseText key={aiAnalysis.text} text={aiAnalysis.text} analysisType={aiAnalysis.type} wordStudies={aiAnalysis.studyMode === 'old_man' ? aiAnalysis.wordStudies : []}
+                          <AiResponseText key={aiAnalysis.text} loadingFallback={aiResponseLoader} text={aiAnalysis.text} analysisType={aiAnalysis.type}
+                            wordStudies={aiAnalysis.studyMode === 'old_man' ? aiAnalysis.wordStudies : []}
                             journey={aiAnalysis.studyMode === 'old_man' && aiAnalysis.type === 'explain' ? aiAnalysis.journey : null}
                             practicalFlow={aiAnalysis.studyMode === 'old_man' && aiAnalysis.type === 'practical' ? aiAnalysis.practicalFlow : null} />
                         )}
@@ -1263,6 +1172,9 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                       })}
 
                       <button
+                        type="button"
+                        aria-label={language === 'ar' ? 'لون تمييز مخصص' : 'Custom highlight color'}
+                        aria-expanded={showColorCustomizer}
                         onClick={() => setShowColorCustomizer(prev => !prev)}
                         className={`w-7 h-7 rounded-full flex items-center justify-center transition-all active:scale-90 border border-white/20 shrink-0
                 ${showColorCustomizer ? 'bg-sky-500/20 text-sky-400 border-sky-500/50' : 'bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'}`}
@@ -1276,6 +1188,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                   {showColorCustomizer && (
                     <ColorCustomizer
                       initialHex={customColorHex}
+                      language={language}
                       t={t}
                       onClose={() => setShowColorCustomizer(false)}
                       onSave={(selectedHex) => {

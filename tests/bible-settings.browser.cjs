@@ -190,6 +190,38 @@ test('an offline note and highlight appear on the same verse after reload', asyn
   assert.deepEqual(errors, []);
 });
 
+test('the custom highlight picker adjusts hue and applies an exact HEX color', async t => {
+  const { page, surface, errors } = await reader(t, 'chromium', { passage: verses.slice(0, 8) });
+  await page.setViewportSize({ width: 320, height: 640 });
+  const verse = surface.locator('[data-bible-verse]').first();
+  const actions = page.locator('[data-bible-selection-panel]');
+  await verse.click();
+  await actions.getByRole('button', { name: 'Custom highlight color' }).click();
+
+  const picker = actions.locator('[data-bible-highlight-picker]');
+  const hex = picker.getByRole('textbox', { name: 'HEX' });
+  const hue = picker.getByRole('slider', { name: 'Hue' });
+  const apply = picker.getByRole('button', { name: 'Apply' });
+  const initialHex = await hex.inputValue();
+  await hue.press('Home');
+  const redHex = await hex.inputValue();
+  assert.notEqual(redHex, initialHex);
+  const slider = await hue.boundingBox();
+  await page.touchscreen.tap(slider.x + slider.width * 0.65, slider.y + slider.height / 2);
+  assert.notEqual(await hex.inputValue(), redHex);
+
+  await hex.fill('#12');
+  assert.equal(await apply.isDisabled(), true);
+  await hex.fill('#12AB34');
+  const bounds = await apply.boundingBox();
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+  await apply.click();
+  await picker.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() =>
+    document.querySelector('[data-bible-verse]')?.style.borderInlineStartColor === 'rgb(18, 171, 52)');
+  assert.deepEqual(errors, []);
+});
+
 for (const engine of ['chromium', 'webkit']) {
   for (const mode of ['paragraph', 'list']) {
     test(`${engine}: ${mode} settings opening/closing skips chapter rendering and preserves scrolling and selection`, async t => {

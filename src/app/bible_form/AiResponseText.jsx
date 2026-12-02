@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { CircleHelp, Lightbulb, Link2 } from 'lucide-react';
+import WaslaWaveLogo from '../components/WaslaWaveLogo';
 import { aiStudyTextSegments } from '../utils/aiWordStudies';
 import AiJourneyMap from './AiJourneyMap';
 import AiPracticalFlow from './AiPracticalFlow';
@@ -38,8 +40,14 @@ export default function AiResponseText({ text, analysisType, wordStudies, journe
     };
   }, []);
 
-  return (
-    <div className="relative mx-auto max-w-[65ch] font-arabic text-[13px] font-normal leading-[2] tracking-normal text-right text-slate-100 whitespace-pre-line break-words antialiased">
+  return (<>
+    <div data-ai-response-heading className="pointer-events-none absolute start-4 top-3 flex items-center gap-1.5">
+      <WaslaWaveLogo className="w-10 h-auto shrink-0" />
+      {analysisType === 'explain' && <CircleHelp className="size-4 shrink-0 text-sky-400" aria-hidden="true" />}
+      {analysisType === 'cross_reference' && <Link2 className="size-4 shrink-0 text-sky-400" aria-hidden="true" />}
+      {analysisType === 'practical' && <Lightbulb className="size-4 shrink-0 text-sky-400" aria-hidden="true" />}
+    </div>
+    <div className="relative mt-3 mx-auto max-w-[65ch] font-arabic text-[13px] font-normal leading-[2] tracking-normal text-right text-slate-100 whitespace-pre-line break-words antialiased">
       <div
         ref={scrollRef}
         lang="ar"
@@ -67,5 +75,5 @@ export default function AiResponseText({ text, analysisType, wordStudies, journe
         />
       )}
     </div>
-  );
+  </>);
 }

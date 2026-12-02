@@ -11,6 +11,7 @@ export default function useNavbarIntro(token, userId) {
 
     useEffect(() => {
         if (!token || !userId) return;
+        const allowRequests = window.__wasla_allow_ui_animation_requests === true;
         let cancelled = false;
         let checking = false;
         let pending = null;
@@ -35,7 +36,7 @@ export default function useNavbarIntro(token, userId) {
         playPendingRef.current = playPending;
 
         const check = async () => {
-            if (checking || !isCurrentSession() || document.visibilityState !== 'visible') return;
+            if (!allowRequests || checking || !isCurrentSession() || document.visibilityState !== 'visible') return;
             checking = true;
             try {
                 const data = await uiControlRequest(token, '/requests');
@@ -53,11 +54,15 @@ export default function useNavbarIntro(token, userId) {
             pending = { id: `preview:${crypto.randomUUID()}`, preview: true, expiresAt: new Date(Date.now() + 60000).toISOString() };
             playPending();
         };
+        const onSplashDone = () => {
+            if (pending?.preview) playPending();
+            void check();
+        };
         const onVisible = () => { if (document.visibilityState === 'visible') check(); };
         // Reset an interrupted intro if the authenticated session changes.
         const startup = setTimeout(() => { setIntro({ id: null, stage: 'done' }); check(); }, 0);
-        const interval = setInterval(check, 60000);
-        window.addEventListener('wasla_splash_done', check);
+        const interval = allowRequests ? setInterval(check, 60000) : null;
+        window.addEventListener('wasla_splash_done', onSplashDone);
         window.addEventListener(UI_CONTROLS_CHANGED_EVENT, check);
         window.addEventListener(NAVBAR_PREVIEW_EVENT, preview);
         window.addEventListener('online', check);
@@ -71,7 +76,7 @@ export default function useNavbarIntro(token, userId) {
             clearInterval(interval);
             clearTimeout(holdTimerRef.current);
             holdTimerRef.current = null;
-            window.removeEventListener('wasla_splash_done', check);
+            window.removeEventListener('wasla_splash_done', onSplashDone);
             window.removeEventListener(UI_CONTROLS_CHANGED_EVENT, check);
             window.removeEventListener(NAVBAR_PREVIEW_EVENT, preview);
             window.removeEventListener('online', check);

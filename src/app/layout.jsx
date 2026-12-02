@@ -61,6 +61,19 @@ export default function RootLayout({
                     dangerouslySetInnerHTML={{
                         __html: `(function () {
                             var root = document.documentElement;
+                            window.__wasla_allow_ui_animation_requests = false;
+                            try {
+                                var launchKey = "wasla_ui_animation_launch";
+                                var launch = sessionStorage.getItem(launchKey);
+                                if (launch !== "first" && launch !== "returning") {
+                                    // Read the old splash baseline before startup can write it for a fresh install.
+                                    launch = localStorage.getItem(launchKey) || localStorage.getItem("wasla_splash_version")
+                                        ? "returning" : "first";
+                                    sessionStorage.setItem(launchKey, launch);
+                                    localStorage.setItem(launchKey, "opened");
+                                }
+                                window.__wasla_allow_ui_animation_requests = launch === "returning";
+                            } catch (_) {}
                             var language = /^ar(?:-|$)/i.test(navigator.language) ? "ar" : "en";
                             try {
                                 var saved = localStorage.getItem("app-language");

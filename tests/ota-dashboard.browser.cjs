@@ -25,8 +25,8 @@ before(async () => {
 });
 after(async () => { await browser?.close(); if (server) await new Promise(resolve => server.close(resolve)); });
 
-async function setup(t, { width = 1280, role = 'PROGRAMER', forbidden = role !== 'PROGRAMER', candidateOffline = false, native = false, routePath = '/ProgramerDashboard/ota/', initialAnimation = null, missingUiBackend = false } = {}) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
+async function setup(t, { width = 1280, role = 'PROGRAMER', forbidden = role !== 'PROGRAMER', candidateOffline = false, native = false, routePath = '/ProgramerDashboard/ota/', initialAnimation = null, missingUiBackend = false, firstLaunch = false, storageState } = {}) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block', storageState });
     t.after(() => context.close());
     const page = await context.newPage();
     const errors = [], saves = [], reports = [], legacyManifestRequests = [], animationSaves = [];
@@ -34,11 +34,12 @@ async function setup(t, { width = 1280, role = 'PROGRAMER', forbidden = role !==
     let animationChecks = 0;
     let adminRequests = 0;
     page.on('pageerror', error => errors.push(error.message));
-    await page.addInitScript(({ role, native }) => {
+    await page.addInitScript(({ role, native, firstLaunch }) => {
         localStorage.setItem('user_Taspe7_Token', 'test-token');
         localStorage.setItem('user_Taspe7_GlobalRole', role);
         localStorage.setItem('user_Taspe7_ID', 'test-user');
         localStorage.setItem('user_Taspe7_Username', 'tester');
+        if (!firstLaunch) localStorage.setItem('wasla_splash_version', '1.0.76');
         // An old timer must no longer trigger the navbar intro.
         localStorage.setItem('wasla_intro_last_time', '1');
         window.__navbarIntroIds = [];
@@ -67,7 +68,7 @@ async function setup(t, { width = 1280, role = 'PROGRAMER', forbidden = role !==
                 },
             };
         }
-    }, { role, native });
+    }, { role, native, firstLaunch });
     const url = version => `https://github.com/youssefshoukry1/Worship-Team/releases/download/v${version}/out.zip`;
     const data = {
         candidate: candidateOffline ? null : { version: '1.0.77', url: url('1.0.77') },
@@ -257,6 +258,28 @@ test('dashboard requests play once per device and a new request can replay the i
     await app.page.getByRole('button', { name: 'Cancel pending request' }).click();
     await app.page.getByRole('status').filter({ hasText: 'Pending request cancelled' }).waitFor();
     assert.equal(await app.page.getByRole('button', { name: 'Cancel pending request' }).isDisabled(), true);
+});
+
+test('a fresh app launch blocks remote animation requests across reloads, then allows them on a new launch', async t => {
+    const command = { id: 'first-open-command', audience: 'all', expiresAt: new Date(Date.now() + 60000).toISOString() };
+    const app = await setup(t, { routePath: '/ProgramerDashboard/animations/', firstLaunch: true, initialAnimation: command });
+    const page = app.page;
+    await page.getByRole('button', { name: 'Preview on this device' }).waitFor();
+    for (let launch = 0; launch < 2; launch++) {
+        await page.waitForFunction(() => window.__wasla_splash_done === true);
+        await page.evaluate(() => {
+            window.dispatchEvent(new Event('online'));
+            window.dispatchEvent(new CustomEvent('wasla_ui_controls_changed'));
+        });
+        assert.equal(app.animationChecks(), 0);
+        assert.deepEqual(await page.evaluate(() => window.__navbarIntroIds), []);
+        if (launch === 0) await page.reload({ waitUntil: 'domcontentloaded' });
+    }
+    assert.equal(await page.evaluate(() => localStorage.getItem('wasla_navbar_intro_seen:test-user')), null);
+    const storageState = await page.context().storageState();
+    const returning = await setup(t, { routePath: '/ProgramerDashboard/animations/', firstLaunch: true, storageState, initialAnimation: command });
+    await returning.page.waitForFunction(() => localStorage.getItem('wasla_navbar_intro_seen:test-user') === 'first-open-command');
+    assert.ok(returning.animationChecks() > 0);
 });
 
 test('regular users receive only all-user animation requests, never private test requests', async t => {
