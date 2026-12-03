@@ -4,13 +4,20 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import PresentationAudio from '../PresentationAudio';
 import { usePresentation } from '../../hooks/usePresentation';
+import { useLanguage } from '../../context/LanguageContext';
 import { ChevronLeft, ChevronRight, XCircle, Wifi, WifiOff } from 'lucide-react';
 
 function RemoteContent() {
     const searchParams = useSearchParams();
     const dataShowId = searchParams.get('dataShowId') || '';
     const presentation = usePresentation(dataShowId, 'remote');
-    const { isConnected, broadcastSlide, clearDisplay, displayState } = presentation;
+    const { isConnected, broadcastSlide, clearDisplay, displayState, sessionPaused } = presentation;
+    const { t } = useLanguage();
+    if (sessionPaused) return (
+        <main className="grid min-h-screen place-items-center bg-[#0a0a14] p-6 text-center text-white">
+            <p role="status" className="max-w-md">{t('liveSessionsPaused')}</p>
+        </main>
+    );
 
     const currentSlide = displayState?.currentSlide ?? 0;
     const totalSlides = displayState?.slides?.length ?? 0;

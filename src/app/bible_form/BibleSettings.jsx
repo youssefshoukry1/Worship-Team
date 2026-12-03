@@ -14,6 +14,23 @@ const AiStudyModeSettings = createDeferredFeature(
   () => import('../components/profile/AiStudyModeSettings'), 'AI settings', { inline: true },
 );
 
+function AiStudyModePlaceholder({ label }) {
+  return (
+    <div role="status">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true" className="motion-safe:animate-pulse">
+        <div className="mb-1 flex h-[1.5em] items-center px-1 text-[10px]">
+          <span className="h-2 w-24 rounded-full bg-white/10" />
+        </div>
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/30 p-1.5 text-[11px]">
+          <span className="rounded-lg bg-white/10 py-1.5"><span className="block h-[1.5em]" /></span>
+          <span className="rounded-lg bg-white/10 py-1.5"><span className="block h-[1.5em]" /></span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Opening this surface owns only its own state, never the chapter's render.
 export default function BibleSettings({ ref, controller, containerRef, userId, children }) {
   const { t, language } = useLanguage();
@@ -259,7 +276,9 @@ export default function BibleSettings({ ref, controller, containerRef, userId, c
                 </div>
               </div>
 
-              <AiStudyModeSettings userId={userId} compact />
+              <AiStudyModeSettings userId={userId} compact loadingFallback={
+                <AiStudyModePlaceholder label={language === 'ar' ? 'جارٍ تحميل إعدادات الذكاء الاصطناعي' : 'Loading AI settings'} />
+              } />
 
               {/* Section 2: Verse Controls */}
               <div className="space-y-1">

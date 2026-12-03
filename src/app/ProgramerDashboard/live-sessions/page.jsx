@@ -88,16 +88,38 @@ function Controls({ token }) {
         queryFn: () => api('/users?username=' + encodeURIComponent(search)), retry: false });
     const save = useMutation({
         mutationFn: () => api('/policy', { method: 'PUT', body: JSON.stringify(draft) }),
-        onSuccess: data => { client.setQueryData(key, data); setDraft(null); setNotice('Session settings saved.'); }
+        onSuccess: data => { client.setQueryData(key, current => ({ ...current, ...data })); setDraft(null); setNotice('Session settings saved.'); }
     });
     const reset = useMutation({
         mutationFn: id => api('/users/' + id + '/reset', { method: 'POST' }),
         onSuccess: data => { setSelected(null); setNotice('Allowance reset for @' + data.username + '.'); }
     });
+    const availability = useMutation({
+        mutationFn: paused => api('/availability', { method: 'PUT', body: JSON.stringify({ paused }) }),
+        onSuccess: data => { client.setQueryData(key, current => ({ ...current, ...data })); },
+    });
     const values = draft || policy.data;
+    const paused = policy.data?.paused === true;
     const error = save.error || reset.error || users.error || policy.error;
 
     return <div className="space-y-5">
+        <section className={card}>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h2 className="text-lg font-semibold">Session availability</h2>
+                    <p className="mt-1 text-sm text-slate-400">Pause room creation and joining. Connected participants can finish their session.</p>
+                </div>
+                <button type="button" className={button}
+                    disabled={!policy.data || availability.isPending}
+                    onClick={() => availability.mutate(!paused)}>
+                    {availability.isPending ? 'Saving…' : paused ? 'Resume Live Sessions' : 'Pause Live Sessions'}
+                </button>
+            </div>
+            {policy.data && <p role="status" className={`mt-3 text-sm font-medium ${paused ? 'text-amber-300' : 'text-emerald-300'}`}>
+                {paused ? 'Paused' : 'Available'}
+            </p>}
+            {availability.error && <p role="alert" className="mt-3 text-sm text-rose-300">{availability.error.message}</p>}
+        </section>
         <Activity token={token} />
         <section className={card}>
             <h2 className="text-lg font-semibold">Session limits</h2>

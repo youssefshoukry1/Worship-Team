@@ -9,6 +9,7 @@ import { UserContext } from '../context/User_Context';
 import { useLanguage } from '../context/LanguageContext';
 import { useBibleForm } from '../bible_form/useBibleForm';
 import { usePresentation } from './usePresentation';
+import { LIVE_SESSIONS_PAUSED, showLiveSessionPaused } from './useLiveSessionPanelToggle';
 import { getApiBaseUrl } from '../utils/apiBase';
 import { buildHymnPresentationSlides } from '../utils/hymnSlides';
 import { transposeLyrics } from '../utils/musicUtils';
@@ -91,8 +92,7 @@ export function usePresentationControls({
     if (savedSession) {
       const checkSession = async () => {
         try {
-          const BASE_URL = "https://waslaapi.duckdns.org/api";
-          const response = await axios.get(`${BASE_URL}/presentation/check/${encodeURIComponent(savedSession)}`);
+          const response = await axios.get(`${API_ROOT}/presentation/check/${encodeURIComponent(savedSession)}`);
           if (response.data.exists) {
             setDataShowId(savedSession);
             if (response.data.expiresAt) setSessionExpiresAt(response.data.expiresAt);
@@ -100,7 +100,7 @@ export function usePresentationControls({
             localStorage.removeItem('myLivePresentationId');
           }
         } catch (e) {
-          console.error(e);
+          if (e.response?.data?.code !== LIVE_SESSIONS_PAUSED) console.error(e);
         }
       };
       checkSession();
@@ -141,6 +141,11 @@ export function usePresentationControls({
         setCreateSessionError("Failed to create session. Please try again.");
       }
     } catch (error) {
+      if (error.response?.data?.code === LIVE_SESSIONS_PAUSED) {
+        setShowSessionPanel(false);
+        showLiveSessionPaused(t);
+        return;
+      }
       setCreateSessionError(error.response?.data?.error || "Failed to create session");
     } finally {
       setIsCreatingSession(false);
@@ -167,7 +172,12 @@ export function usePresentationControls({
         navigateDocumentFallback(displayUrl);
       }
       setShowSessionPanel(false);
-    } catch {
+    } catch (error) {
+      if (error.response?.data?.code === LIVE_SESSIONS_PAUSED) {
+        setShowSessionPanel(false);
+        showLiveSessionPaused(t);
+        return;
+      }
       alert("Failed to join session: could not connect to server");
     } finally {
       setIsJoiningSession(false);

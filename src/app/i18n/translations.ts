@@ -21,6 +21,8 @@ export const translations = {
     vocal: "Vocal",
     musician: "Musician",
 livesession: 'Live Session',
+liveSessionsPaused: 'Live Sessions are temporarily paused while we manage capacity. Please try again soon.',
+liveSessionsCheckFailed: 'Could not check Live Session availability. Please try again.',
 Prayforme: 'prayer for me',
     // Workspace
     myWorkspace: "My Workspace",
@@ -454,6 +456,8 @@ Prayforme: 'prayer for me',
     vocal: "مرنم",
     musician: "موسيقي",
     livesession: 'غرفة المزامنة',
+    liveSessionsPaused: 'غرف المزامنة متوقفة مؤقتًا لتنظيم السعة. يرجى المحاولة مرة أخرى قريبًا.',
+    liveSessionsCheckFailed: 'تعذّر التحقق من توفر غرف المزامنة. يرجى المحاولة مرة أخرى.',
     // Workspace
     myWorkspace: "مساحة العمل",
     manageSetlist: "إدارة القائمة للخدمة",

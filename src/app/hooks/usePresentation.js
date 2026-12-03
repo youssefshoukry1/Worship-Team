@@ -5,23 +5,15 @@ import { getApiBaseUrl } from '../utils/apiBase';
 const API_URL = getApiBaseUrl();
 const SOCKET_URL = (process.env.NEXT_PUBLIC_SOCKET_URL || API_URL.replace(/\/api\/?$/, '')).replace(/\/+$/, '');
 
-const ICE_SERVERS = {
-    iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' }
-    ]
-};
-
 /**
  * usePresentation
- * Manages a Socket.io connection for the real-time hymn presentation system & WebRTC audio.
+ * Manages live presentation slides and Cloudflare Realtime audio.
  */
 export function usePresentation(dataShowId, role = 'controller') {
     const socketRef = useRef(null);
     const [isConnected, setIsConnected] = useState(false);
     const [displayState, setDisplayState] = useState(null);
 
-    // WebRTC logic
     const [isAudioActive, setIsAudioActive] = useState(false);
     const [remoteAudioStream, setRemoteAudioStream] = useState(null);
     const [audioPending, setAudioPending] = useState(false);
@@ -33,18 +25,12 @@ export function usePresentation(dataShowId, role = 'controller') {
     const hostAudioRef = useRef(null);
     const joinedRef = useRef(false);
 
-
-    // Controller specific
     const localStreamRef = useRef(null);
-    const peersRef = useRef({}); // { viewerId: RTCPeerConnection }
-
-    // Viewer specific
-    const viewerPeerRef = useRef(null);
-    const currentControllerIdRef = useRef(null);
 
     // Session timer & Limit exceeded state
     const [remainingSeconds, setRemainingSeconds] = useState(null);
     const [limitModalInfo, setLimitModalInfo] = useState({ show: false, message: '', resetAt: null });
+    const [sessionPaused, setSessionPaused] = useState(false);
 
     const closeLimitModal = useCallback(() => {
         setLimitModalInfo({ show: false, message: '', resetAt: null });
@@ -57,20 +43,14 @@ export function usePresentation(dataShowId, role = 'controller') {
     }, []);
 
     const stopHostAudio = useCallback(() => {
-        const host = hostAudioRef.current;
         hostAudioRef.current = null;
-        if (host?.transport === 'legacy' && socketRef.current?.connected) {
-            socketRef.current.emit('audio-stopped', { dataShowId });
-        }
         stopSfu();
         localStreamRef.current?.getTracks().forEach(track => track.stop());
         localStreamRef.current = null;
-        Object.values(peersRef.current).forEach(peer => peer.close());
-        peersRef.current = {};
         setIsAudioActive(false);
         setAudioPending(false);
         setAudioTransport(null);
-    }, [dataShowId, stopSfu]);
+    }, [stopSfu]);
 
     const retryRemoteAudio = useCallback(async () => {
         const socket = socketRef.current;
@@ -105,31 +85,14 @@ export function usePresentation(dataShowId, role = 'controller') {
         }
     }, [role, stopSfu]);
 
-    const cleanupWebRTC = useCallback(() => {
+    const cleanupAudio = useCallback(() => {
         audioStatusRef.current = null;
         joinedRef.current = false;
-        hostAudioRef.current = null;
-        stopSfu();
-        setAudioPending(false);
+        stopHostAudio();
         setAudioError(null);
-        setAudioTransport(null);
         setRemoteAudioLive(false);
-
-        if (localStreamRef.current) {
-            localStreamRef.current.getTracks().forEach(track => track.stop());
-            localStreamRef.current = null;
-        }
-        Object.values(peersRef.current).forEach(pc => { pc.close(); });
-        peersRef.current = {};
-        setIsAudioActive(false);
-
-        if (viewerPeerRef.current) {
-            viewerPeerRef.current.close();
-            viewerPeerRef.current = null;
-        }
         setRemoteAudioStream(null);
-        currentControllerIdRef.current = null;
-    }, [stopSfu]);
+    }, [stopHostAudio]);
 
     // Countdown interval for presenter timer
     useEffect(() => {
@@ -140,7 +103,7 @@ export function usePresentation(dataShowId, role = 'controller') {
                 if (prev === null || prev <= 1) {
                     clearInterval(timer);
                     localStorage.removeItem('myLivePresentationId');
-                    cleanupWebRTC();
+                    cleanupAudio();
                     if (socketRef.current) socketRef.current.disconnect();
                     setLimitModalInfo(modalPrev => ({
                         ...modalPrev,
@@ -154,7 +117,7 @@ export function usePresentation(dataShowId, role = 'controller') {
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [remainingSeconds, cleanupWebRTC]);
+    }, [remainingSeconds, cleanupAudio]);
 
     // Keep-alive: ping the server every 10 minutes while a session is active.
     useEffect(() => {
@@ -194,6 +157,7 @@ export function usePresentation(dataShowId, role = 'controller') {
                 socketRef.current = socket;
 
                 socket.on('connect', () => {
+                    setSessionPaused(false);
                     setIsConnected(true);
                     socket.emit('join-session', { dataShowId, role });
                     console.log(`[Socket] Connected as ${role} to show:${dataShowId}`);
@@ -201,8 +165,9 @@ export function usePresentation(dataShowId, role = 'controller') {
 
                 socket.on('disconnect', () => {
                     setIsConnected(false);
-                    cleanupWebRTC();
+                    cleanupAudio();
                 });
+                socket.on('session-paused', () => setSessionPaused(true));
 
                 socket.on('session-timer-init', ({ remainingMinutes, resetAt }) => {
                     if (remainingMinutes === Infinity) {
@@ -217,7 +182,7 @@ export function usePresentation(dataShowId, role = 'controller') {
 
                 socket.on('session-limit-exceeded', ({ message, resetAt }) => {
                     localStorage.removeItem('myLivePresentationId');
-                    cleanupWebRTC();
+                    cleanupAudio();
                     setIsConnected(false);
                     setLimitModalInfo({
                         show: true,
@@ -231,20 +196,13 @@ export function usePresentation(dataShowId, role = 'controller') {
                     if (role === 'controller') return;
                     setRemoteAudioLive(Boolean(status.active));
                     if (status.active) {
-                        if (viewerPeerRef.current) {
-                            viewerPeerRef.current.close();
-                            viewerPeerRef.current = null;
-                            setRemoteAudioStream(null);
-                        }
-                        currentControllerIdRef.current = null;
                         void retryRemoteAudio();
                     } else {
-                        const hasSfu = Boolean(audioConnectionRef.current);
                         stopSfu();
-                        if (hasSfu) setRemoteAudioStream(null);
+                        setRemoteAudioStream(null);
                         setAudioPending(false);
                         setAudioError(null);
-                        if (hasSfu) setAudioTransport(null);
+                        setAudioTransport(null);
                     }
                 });
 
@@ -266,114 +224,6 @@ export function usePresentation(dataShowId, role = 'controller') {
                         };
                     });
                 });
-
-                // --- WebRTC signaling ---
-
-                socket.on('audio-started', ({ controllerId }) => {
-                    if (role === 'controller' || audioStatusRef.current?.active) return;
-                    currentControllerIdRef.current = controllerId;
-                    socket.emit('request-audio', { targetId: controllerId });
-                });
-
-                socket.on('audio-stopped', () => {
-                    if (role === 'controller' || audioStatusRef.current?.active) return;
-                    setRemoteAudioStream(null);
-                    currentControllerIdRef.current = null;
-                    if (viewerPeerRef.current) {
-                        viewerPeerRef.current.close();
-                        viewerPeerRef.current = null;
-                    }
-                });
-
-                socket.on('request-audio', async ({ from }) => {
-                    if (role !== 'controller' || hostAudioRef.current?.transport !== 'legacy' || !localStreamRef.current) return;
-                    peersRef.current[from]?.close();
-
-                    const pc = new RTCPeerConnection(ICE_SERVERS);
-                    peersRef.current[from] = pc;
-
-                    pc.onicecandidate = (event) => {
-                        if (event.candidate) {
-                            socket.emit('webrtc-ice-candidate', { targetId: from, candidate: event.candidate });
-                        }
-                    };
-
-                    localStreamRef.current.getTracks().forEach(track => {
-                        pc.addTrack(track, localStreamRef.current);
-                    });
-
-                    try {
-                        const offer = await pc.createOffer();
-                        await pc.setLocalDescription(offer);
-                        socket.emit('webrtc-offer', { targetId: from, offer });
-                    } catch (err) {
-                        console.error('Error creating offer', err);
-                    }
-                });
-
-                socket.on('webrtc-offer', async ({ from, offer }) => {
-                    if (role === 'controller' || audioStatusRef.current?.active) return;
-                    if (currentControllerIdRef.current && currentControllerIdRef.current !== from) return;
-
-                    if (viewerPeerRef.current) {
-                        viewerPeerRef.current.close();
-                    }
-
-                    const pc = new RTCPeerConnection(ICE_SERVERS);
-                    viewerPeerRef.current = pc;
-
-                    pc.onicecandidate = (event) => {
-                        if (event.candidate) {
-                            socket.emit('webrtc-ice-candidate', { targetId: from, candidate: event.candidate });
-                        }
-                    };
-
-                    pc.ontrack = (event) => {
-                        if (viewerPeerRef.current !== pc || audioStatusRef.current?.active) return;
-                        if (event.streams && event.streams[0]) {
-                            setRemoteAudioStream(event.streams[0]);
-                        } else {
-                            const inboundStream = new MediaStream([event.track]);
-                            setRemoteAudioStream(inboundStream);
-                        }
-                    };
-
-                    try {
-                        await pc.setRemoteDescription(new RTCSessionDescription(offer));
-                        const answer = await pc.createAnswer();
-                        await pc.setLocalDescription(answer);
-                        socket.emit('webrtc-answer', { targetId: from, answer });
-                    } catch (err) {
-                        console.error('Error setting up remote offer and answering', err);
-                    }
-                });
-
-                socket.on('webrtc-answer', async ({ from, answer }) => {
-                    if (role !== 'controller') return;
-                    const pc = peersRef.current[from];
-                    if (pc) {
-                        try {
-                            await pc.setRemoteDescription(new RTCSessionDescription(answer));
-                        } catch (err) {
-                            console.error('Error setting remote description from answer', err);
-                        }
-                    }
-                });
-
-                socket.on('webrtc-ice-candidate', async ({ from, candidate }) => {
-                    try {
-                        if (role === 'controller') {
-                            const pc = peersRef.current[from];
-                            if (pc) await pc.addIceCandidate(new RTCIceCandidate(candidate));
-                        } else {
-                            const pc = viewerPeerRef.current;
-                            if (pc) await pc.addIceCandidate(new RTCIceCandidate(candidate));
-                        }
-                    } catch (err) {
-                        console.error('Error adding ice candidate', err);
-                    }
-                });
-
             }).catch(error => {
                 if (!cancelled) console.error('Presentation connection could not load:', error);
             }).finally(() => { loading = false; });
@@ -384,12 +234,13 @@ export function usePresentation(dataShowId, role = 'controller') {
         return () => {
             cancelled = true;
             window.removeEventListener('online', connect);
-            cleanupWebRTC();
+            cleanupAudio();
             socket?.disconnect();
             socketRef.current = null;
             setIsConnected(false);
+            setSessionPaused(false);
         };
-    }, [dataShowId, role, cleanupWebRTC, retryRemoteAudio, stopSfu]);
+    }, [dataShowId, role, cleanupAudio, retryRemoteAudio, stopSfu]);
 
     const toggleAudio = useCallback(async () => {
         const socket = socketRef.current;
@@ -404,7 +255,12 @@ export function usePresentation(dataShowId, role = 'controller') {
             return;
         }
 
-        const host = { transport: null };
+        if (!audioStatusRef.current?.available) {
+            setAudioError('AUDIO_SERVICE_UNAVAILABLE');
+            return;
+        }
+
+        const host = Symbol();
         hostAudioRef.current = host;
         setAudioPending(true);
         setAudioError(null);
@@ -415,31 +271,20 @@ export function usePresentation(dataShowId, role = 'controller') {
                 return;
             }
             localStreamRef.current = stream;
-            if (audioStatusRef.current?.available) {
-                const operation = new AbortController();
-                audioConnectionRef.current = operation;
-                try {
-                    const { connectPresentationAudio } = await import('../presentation/presentationSfuAudio');
-                    await connectPresentationAudio({
-                        socket, stream, signal: operation.signal,
-                        onConnectionLost: () => {
-                            if (hostAudioRef.current !== host) return;
-                            stopHostAudio();
-                            setAudioError('AUDIO_CONNECTION_LOST');
-                        },
-                    });
-                    host.transport = 'cloudflare';
-                } catch (error) {
-                    if (hostAudioRef.current !== host || error.code !== 'AUDIO_HOST_NOT_ELIGIBLE') throw error;
-                    stopSfu();
-                }
-            }
+            const operation = new AbortController();
+            audioConnectionRef.current = operation;
+            const { connectPresentationAudio } = await import('../presentation/presentationSfuAudio');
             if (hostAudioRef.current !== host) return;
-            if (!host.transport) {
-                host.transport = 'legacy';
-                socket.emit('audio-started', { dataShowId, controllerId: socket.id });
-            }
-            setAudioTransport(host.transport);
+            await connectPresentationAudio({
+                socket, stream, signal: operation.signal,
+                onConnectionLost: () => {
+                    if (hostAudioRef.current !== host) return;
+                    stopHostAudio();
+                    setAudioError('AUDIO_CONNECTION_LOST');
+                },
+            });
+            if (hostAudioRef.current !== host) return;
+            setAudioTransport('cloudflare');
             setIsAudioActive(true);
         } catch (error) {
             if (hostAudioRef.current !== host) return;
@@ -449,7 +294,7 @@ export function usePresentation(dataShowId, role = 'controller') {
         } finally {
             if (hostAudioRef.current === host) setAudioPending(false);
         }
-    }, [dataShowId, role, stopHostAudio, stopSfu]);
+    }, [dataShowId, role, stopHostAudio]);
 
     const broadcastHymn = useCallback((hymn, slides) => {
         if (!socketRef.current || !dataShowId) return;
@@ -477,6 +322,7 @@ export function usePresentation(dataShowId, role = 'controller') {
 
     return {
         isConnected,
+        sessionPaused,
         broadcastHymn,
         broadcastSlide,
         clearDisplay,

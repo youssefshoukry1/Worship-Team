@@ -50,6 +50,37 @@ test('ordinary Hymns browsing does not load the socket client or start keep-aliv
   h.cleanup();
 });
 
+test('the Live Session button checks availability on tap and shows a toast while paused', async () => {
+  const entry = fs.readFileSync(path.join(__dirname, '../src/app/hooks/useLiveSessionPanelToggle.js'), 'utf8')
+    .replace(/^import .*;$/gm, '').replaceAll('export ', '');
+  let paused = true;
+  let opened = false;
+  let requests = 0;
+  const toasts = [];
+  const sandbox = {
+    AbortController, setTimeout, clearTimeout,
+    useRef: current => ({ current }), useEffect() {},
+    useLanguage: () => ({ t: key => key }),
+    getApiBaseUrl: () => 'https://api.test/api',
+    showToast: toast => toasts.push(toast.message),
+    setOpen: update => { opened = update(opened); },
+    fetch: async url => {
+      requests++;
+      assert.equal(url, 'https://api.test/api/presentation/availability');
+      return { ok: true, json: async () => ({ paused }) };
+    },
+  };
+  vm.runInNewContext(entry + ';globalThis.tap=useLiveSessionPanelToggle(false, setOpen, false);', sandbox);
+  assert.equal(requests, 0);
+  await sandbox.tap();
+  assert.deepEqual(toasts, ['liveSessionsPaused']);
+  assert.equal(opened, false);
+  paused = false;
+  await sandbox.tap();
+  assert.equal(opened, true);
+  assert.equal(requests, 2);
+});
+
 test('an existing live session connects automatically and retains keep-alive, join and cleanup behavior', async () => {
   const h = setup('restored-session'); await flush();
   assert.equal(h.connections, 1);
@@ -117,6 +148,7 @@ test('a pending capture is released if the presenter leaves during the permissio
   const h = setup('pilot-room', null, { getUserMedia: () => permission.promise });
   await flush();
   h.handlers.get('connect')();
+  h.handlers.get('live-audio:status')({ available: true, active: false });
   h.handlers.get('display-update')({ type: 'sync', slides: [] });
   const pending = h.api.toggleAudio();
   h.cleanup();
@@ -124,6 +156,46 @@ test('a pending capture is released if the presenter leaves during the permissio
   await pending;
   assert.equal(mediaStops, 1);
   assert.equal(h.emitted.some(([event]) => event === 'audio-started'), false);
+});
+
+test('a room without Cloudflare audio does not request the microphone', async () => {
+  let captures = 0;
+  const h = setup('slides-only-room', null, { getUserMedia: async () => { captures++; } });
+  await flush();
+  h.handlers.get('connect')();
+  h.handlers.get('display-update')({ type: 'sync', slides: [] });
+
+  await h.api.toggleAudio();
+
+  assert.equal(captures, 0);
+  assert.equal(h.states[5], 'AUDIO_SERVICE_UNAVAILABLE');
+  assert.deepEqual(h.emitted.map(([event]) => event), ['join-session']);
+  h.cleanup();
+});
+
+test('a Cloudflare connection failure releases capture and leaves slides connected', async () => {
+  let mediaStops = 0;
+  const h = setup('pilot-room', null, {
+    getUserMedia: async () => ({ getTracks: () => [{ stop: () => mediaStops++ }] }),
+    loadSfu: async () => ({
+      connectPresentationAudio: async () => {
+        throw new Error('Cloudflare is unreachable');
+      },
+    }),
+  });
+  await flush();
+  h.handlers.get('connect')();
+  h.handlers.get('live-audio:status')({ available: true, active: false });
+  h.handlers.get('display-update')({ type: 'sync', slides: [] });
+
+  await h.api.toggleAudio();
+
+  assert.equal(mediaStops, 1);
+  assert.equal(h.states[2], false);
+  assert.equal(h.states[5], 'AUDIO_SERVICE_UNAVAILABLE');
+  assert.equal(h.disconnects, 0);
+  assert.deepEqual(h.emitted.map(([event]) => event), ['join-session']);
+  h.cleanup();
 });
 
 test('Cloudflare transport negotiates one send-only microphone track before reporting ready', async () => {

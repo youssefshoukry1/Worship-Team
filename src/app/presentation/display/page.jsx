@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePresentation } from '../../hooks/usePresentation';
 import PresentationAudio from '../PresentationAudio';
+import { useLanguage } from '../../context/LanguageContext';
 import { useSearchParams } from 'next/navigation';
 import { Wifi, WifiOff, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { Suspense } from 'react';
@@ -405,7 +406,8 @@ function DisplayContent() {
     const searchParams = useSearchParams();
     const dataShowId = searchParams.get('dataShowId') || '';
     const presentation = usePresentation(dataShowId, 'display');
-    const { isConnected, displayState } = presentation;
+    const { isConnected, displayState, sessionPaused } = presentation;
+    const { t } = useLanguage();
 
     // ── Font Scale ─────────────────────────────────────────────────────
     const SCALE_KEY = 'presentation_font_scale';
@@ -469,7 +471,7 @@ function DisplayContent() {
             <GrainBackground />
 
             {/* ── Chrome ── */}
-            <ConnectionBadge isConnected={isConnected} dataShowId={dataShowId} />
+            {!sessionPaused && <ConnectionBadge isConnected={isConnected} dataShowId={dataShowId} />}
             <HymnLabel title={hymnTitle} />
             <SlideCounter current={currentSlide} total={totalSlides} />
             <CloseButton />
@@ -617,7 +619,9 @@ function DisplayContent() {
             {/* ── Main content ── */}
             <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-8">
                 <AnimatePresence mode="wait">
-                    {!isConnected ? (
+                    {sessionPaused ? (
+                        <p key="session-paused" role="status" className="max-w-md text-center text-white/80">{t('liveSessionsPaused')}</p>
+                    ) : !isConnected ? (
                         <ConnectingState />
                     ) : isCleared || !slideData ? (
                         <WaitingState dataShowId={dataShowId} />
