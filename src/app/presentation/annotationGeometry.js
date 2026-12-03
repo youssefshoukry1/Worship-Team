@@ -18,21 +18,6 @@ export function penPoint(x, y, { slide, width, height }) {
     return [encodeAxis(x, slide.x, slide.w, width), encodeAxis(y, slide.y, slide.h, height)];
 }
 
-export function clipPenPoint(x, y, points, layout, clip) {
-    const boundaryX = x < clip.left ? clip.left : x > clip.right ? clip.right : null;
-    const boundaryY = y < clip.top ? clip.top : y > clip.bottom ? clip.bottom : null;
-    if (boundaryX === null && boundaryY === null) return null;
-    const { slide, width, height } = layout;
-    const fromX = decodeAxis(points.at(-2), slide.x, slide.w, width);
-    const fromY = decodeAxis(points.at(-1), slide.y, slide.h, height);
-    const dx = x - fromX;
-    const dy = y - fromY;
-    const fraction = Math.min(boundaryX === null || !dx ? 1 : (boundaryX - fromX) / dx,
-        boundaryY === null || !dy ? 1 : (boundaryY - fromY) / dy);
-    const length = Math.max(0, Math.min(1, fraction));
-    return [fromX + dx * length, fromY + dy * length];
-}
-
 function isRightToLeft(token, defaultDirection) {
     const firstLetter = token.match(/[\p{L}\p{N}]/u)?.[0];
     return firstLetter ? /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(firstLetter) : defaultDirection === 'rtl';
@@ -165,7 +150,7 @@ function containsWord(band, rect) {
     return sameLine(band, rect) && center >= band.x && center <= band.x + band.w;
 }
 
-function drawHighlight(ctx, mark, words, accent) {
+function addHighlight(path, mark, words) {
     const { start, end, anchor, head } = mark;
     if (anchor && !head) return;
     const backwards = head && (head.index < anchor.index ||
@@ -175,9 +160,6 @@ function drawHighlight(ctx, mark, words, accent) {
     const from = backwards ? head : anchor;
     const to = backwards ? anchor : head;
 
-    ctx.save();
-    ctx.fillStyle = accent;
-    ctx.globalAlpha = .15;
     for (const band of highlightBands(words, start, end, from, to)) {
         const startsHere = from && containsWord(band, from.rect);
         const endsHere = to && containsWord(band, to.rect);
@@ -201,11 +183,35 @@ function drawHighlight(ctx, mark, words, accent) {
         const width = right - left;
         const y = band.y - 2;
         const height = band.h + 4;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(left, y, width, height, 5);
-        else ctx.rect(left, y, width, height);
-        ctx.fill();
+        if (path.roundRect) path.roundRect(left, y, width, height, 5);
+        else path.rect(left, y, width, height);
     }
+}
+
+export function highlightPath(marks, words) {
+    const path = new Path2D();
+    for (const mark of marks) addHighlight(path, mark, words);
+    return path;
+}
+
+export function eraseHighlightWords(marks, start, end) {
+    return marks.flatMap(mark => {
+        if (mark.kind !== 'highlight' || mark.end < start || mark.start > end) return [mark];
+        const remaining = [];
+        if (mark.start < start) remaining.push({ ...mark, end: start - 1 });
+        if (mark.end > end) remaining.push({ ...mark, start: end + 1 });
+        return remaining;
+    });
+}
+
+export function paintHighlight(ctx, path, { slide, scaleX, scaleY, accent }, erase = false) {
+    ctx.save();
+    ctx.translate(slide.x, slide.y);
+    ctx.scale(scaleX, scaleY);
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = erase ? 1 : .15;
+    if (erase) ctx.globalCompositeOperation = 'destination-out';
+    ctx.fill(path);
     ctx.restore();
 }
 
@@ -218,15 +224,7 @@ export function simplifyStroke(points) {
     }).flat();
 }
 
-export function drawMark(ctx, mark, { words, width, height, slide, scaleX, scaleY, accent }) {
-    if (mark.kind === 'highlight') {
-        ctx.save();
-        ctx.translate(slide.x, slide.y);
-        ctx.scale(scaleX, scaleY);
-        drawHighlight(ctx, mark, words, accent);
-        ctx.restore();
-        return;
-    }
+export function drawPen(ctx, mark, { width, height, slide }) {
     const points = mark.points;
     if (!points?.length) return;
     const x = index => decodeAxis(points[index], slide.x, slide.w, width);

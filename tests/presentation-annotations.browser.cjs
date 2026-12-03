@@ -63,7 +63,7 @@ for (const engine of ['chromium', 'webkit']) {
         const { words, gaps } = await wordPositions(verse);
         const committed = canvas(page, '#mobileSlideArea canvas:first-of-type');
         const preview = canvas(page, '#mobileSlideArea canvas:nth-of-type(2)');
-        const [first, , third] = words;
+        const [first, second, third] = words;
         const partial = { x: first.x - first.width / 4, y: first.y };
         await page.mouse.move(first.x, first.y);
         await page.mouse.down();
@@ -76,8 +76,12 @@ for (const engine of ['chromium', 'webkit']) {
         await page.mouse.move(third.x, third.y, { steps: 12 });
         await expectHighlightPixel(preview, gaps[0], true);
         await expectHighlightPixel(preview, gaps[1], true);
+        await page.mouse.move(second.x, second.y);
+        await expectHighlightPixel(preview, third, false);
+        await expectHighlightPixel(preview, { x: second.x - second.width / 4, y: second.y }, true);
         await page.mouse.move(partial.x, partial.y);
         await expectHighlightPixel(preview, gaps[1], false);
+        await painted(preview, false);
         await page.mouse.move(third.x, third.y, { steps: 12 });
         await page.mouse.up();
         await expectHighlightPixel(committed, gaps[0], true);
@@ -132,17 +136,26 @@ test('mobile drawing stops at the arrow row while slide controls are open', asyn
     const hitsInk = y => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-annotation-input'), { x, y });
     assert.equal(await hitsInk(arrowRow - 2), true);
     assert.equal(await hitsInk(arrowRow + 2), false);
-    await page.mouse.move(x, arrowRow - 16);
-    await page.mouse.down();
-    await page.mouse.move(x, arrowRow + 16, { steps: 8 });
-    await page.mouse.up();
+    const touch = await page.context().newCDPSession(page);
+    const touchAt = (type, x, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x, y }] });
+    await touchAt('touchStart', x, arrowRow - 32);
+    await touchAt('touchMove', x, arrowRow + 16);
+    assert.equal(await page.getByRole('button', { name: 'Undo annotation' }).isDisabled(), true);
+    await touchAt('touchMove', x + 26, arrowRow + 16);
+    await touchAt('touchMove', x + 26, arrowRow - 28);
+    const resumed = { x: x + 26, y: arrowRow - 12 };
+    await expectPenPixel(canvas(page, '#mobileSlideArea canvas:nth-of-type(2)'), resumed);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expectPenPixel(committed, { x, y: arrowRow - 2 });
+    await expectPenPixel(committed, resumed);
     assert.equal(await committed.page().locator(committed.selector).evaluate((element, y) => {
         const bounds = element.getBoundingClientRect();
         const row = Math.floor((y - bounds.y) * element.height / bounds.height);
         const pixels = element.getContext('2d').getImageData(0, row, element.width, 1).data;
         return pixels.some((value, index) => index % 4 === 3 && value > 0);
     }, arrowRow + 4), false);
+    await page.getByRole('button', { name: 'Undo annotation' }).click();
+    await painted(committed, false);
     await page.getByRole('button', { name: 'Hide slide controls' }).click();
     assert.deepEqual(await input.boundingBox(), surfaceBounds);
     assert.deepEqual(await slide.boundingBox(), stage);
@@ -204,6 +217,57 @@ test('touch dragging across English lines keeps their blue highlights separate',
     await expectHighlightPixel(committed, firstLine.gaps[0], true);
     await expectHighlightPixel(committed, secondLine.gaps[0], true);
     await expectHighlightPixel(committed, secondLine.gaps[1], false);
+});
+
+test('highlights return with the pointer and overlapping words keep one layer', async t => {
+    const text = 'These words stay blue';
+    const { page, surface } = await reader(t, 'chromium', { passage: [{ ...verses[0], text }] });
+    await surface.getByTitle('Data Show', { exact: true }).click();
+    const host = page.locator('#mobileSlideArea');
+    await page.getByRole('button', { name: 'Annotation tools', exact: true }).click();
+    await page.getByRole('button', { name: 'Highlight words' }).click();
+    const { words: [first, second, third], gaps } = await wordPositions(host.getByText(text, { exact: true }));
+    const committed = canvas(page, '#mobileSlideArea canvas:first-of-type');
+    const preview = canvas(page, '#mobileSlideArea canvas:nth-of-type(2)');
+    const move = point => page.mouse.move(point.x, point.y);
+
+    await move(first);
+    await page.mouse.down();
+    await move(second);
+    await page.mouse.up();
+    await expectHighlightPixel(committed, second, true);
+
+    await move(first);
+    await page.mouse.down();
+    await move(third);
+    await expectHighlightPixel(preview, second, false);
+    await expectHighlightPixel(preview, gaps[1], true);
+    await move(second);
+    await expectHighlightPixel(preview, gaps[1], false);
+    await move(third);
+    await page.mouse.up();
+    await expectHighlightPixel(committed, second, true);
+    await expectHighlightPixel(committed, third, true);
+
+    await page.mouse.click(second.x, second.y);
+    await page.getByRole('button', { name: 'Undo annotation' }).click();
+    await expectHighlightPixel(committed, third, false);
+    await expectHighlightPixel(committed, second, true);
+
+    await move(second);
+    await page.mouse.down();
+    await move({ x: second.x - second.width / 4, y: second.y });
+    await expectHighlightPixel(committed, { x: second.x - second.width / 8, y: second.y }, false);
+    await expectHighlightPixel(committed, { x: second.x + second.width / 8, y: second.y }, true);
+    await expectHighlightPixel(committed, first, true);
+    await move(first);
+    await expectHighlightPixel(committed, { x: first.x + first.width / 8, y: first.y }, false);
+    await expectHighlightPixel(committed, { x: first.x - first.width / 8, y: first.y }, true);
+    await move({ x: second.x - second.width / 4, y: second.y });
+    await expectHighlightPixel(committed, first, true);
+    await page.mouse.up();
+    await expectHighlightPixel(committed, first, true);
+    await expectHighlightPixel(committed, second, false);
 });
 
 async function mockJoinedRoom(viewer, text, snapshot) {
@@ -377,9 +441,8 @@ test('a live pen circle stays around the same Arabic word across screen sizes an
         await page.mouse.move(x, y - direction * 10);
         await page.mouse.down();
         await page.mouse.move(x, y + direction * 12, { steps: 8 });
-        await edgeArrived;
-        await page.mouse.move(x + 25, y - direction * 10);
         await page.mouse.up();
+        await edgeArrived;
         await expectPenPixel(presenterCanvas, { x, y: y - direction * 4 });
         const edge = sent.findLast(packet => packet.event === 'annotations:commit');
         assert.equal(edge.data.points.at(-1), end);

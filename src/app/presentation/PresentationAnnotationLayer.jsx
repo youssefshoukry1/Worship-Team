@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { clipPenPoint, drawMark, nearestWord, PEN_MARGIN, penPoint, simplifyStroke, wordRects } from './annotationGeometry';
+import { drawPen, eraseHighlightWords, highlightPath, nearestWord, paintHighlight, PEN_MARGIN, penPoint, simplifyStroke, wordRects } from './annotationGeometry';
 
 const CANVAS = 'pointer-events-none absolute inset-0 size-full';
 const PREVIEW_MS = 90;
@@ -20,6 +20,9 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
     const pending = useRef(null);
     const pendingTimer = useRef(0);
     const marksRef = useRef(marks);
+    const savedHighlight = useRef(null);
+    const baseHighlight = useRef(null);
+    const previewedErase = useRef(null);
     const wordsRef = useRef(sharedWords);
 
     function clear(ctx) {
@@ -37,10 +40,17 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
             const ctx = previewCanvas.current?.getContext('2d');
             if (!layout || !ctx) return;
             clear(ctx);
-            if (pending.current) drawMark(ctx, pending.current, layout);
-            if (gesture.current) drawMark(ctx, gesture.current, layout);
+            const erase = gesture.current?.erase ?? pending.current?.erase ?? null;
+            if (previewedErase.current !== erase) paintCommitted();
+            const drafts = [pending.current, gesture.current].filter(Boolean);
+            const highlights = drafts.filter(mark => mark.kind === 'highlight' && !mark.erasing);
+            if (highlights.length) {
+                paintHighlight(ctx, highlightPath(highlights, layout.words), layout);
+                if (savedHighlight.current) paintHighlight(ctx, savedHighlight.current, layout, true);
+            }
+            for (const mark of drafts) if (mark.kind === 'pen') drawPen(ctx, mark, layout);
             for (const points of remote.current?.chunks ?? []) {
-                drawMark(ctx, { kind: 'pen', points }, layout);
+                drawPen(ctx, { points }, layout);
             }
         });
     };
@@ -50,7 +60,20 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
         const ctx = committedCanvas.current?.getContext('2d');
         if (!layout || !ctx) return;
         clear(ctx);
-        for (const mark of marksRef.current) drawMark(ctx, mark, layout);
+        const erase = gesture.current?.erase ?? pending.current?.erase ?? null;
+        previewedErase.current = erase;
+        const marks = marksRef.current;
+        const { words } = layout;
+        if (baseHighlight.current?.marks !== marks || baseHighlight.current.words !== words) {
+            const highlights = marks.filter(mark => mark.kind === 'highlight');
+            baseHighlight.current = { marks, words, path: highlights.length ? highlightPath(highlights, words) : null };
+        }
+        savedHighlight.current = erase && !erase.head
+            ? highlightPath(eraseHighlightWords(marks, erase.start, erase.end).filter(mark => mark.kind === 'highlight'), words)
+            : baseHighlight.current.path;
+        if (savedHighlight.current) paintHighlight(ctx, savedHighlight.current, layout);
+        if (erase?.head) paintHighlight(ctx, highlightPath([erase], layout.words), layout, true);
+        for (const mark of marksRef.current) if (mark.kind === 'pen') drawPen(ctx, mark, layout);
     }
 
     function measure() {
@@ -198,7 +221,8 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
         if (mode === 'highlight') {
             const anchor = wordAt(layout, x, y, 14);
             if (!anchor) return;
-            Object.assign(next, { anchor, start: anchor.index, end: anchor.index });
+            const original = marksRef.current.findLast(mark => mark.kind === 'highlight' && mark.start <= anchor.index && mark.end >= anchor.index);
+            Object.assign(next, { anchor, pointerWord: anchor, original, start: anchor.index, end: anchor.index });
         } else {
             const visible = viewport.current.getBoundingClientRect();
             const clip = {
@@ -227,25 +251,43 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
         if (current.kind === 'highlight') {
             const head = wordAt(layout, x, y);
             if (!head) return;
-            const { anchor } = current;
-            current.head = head.rect === anchor.rect && Math.abs(head.x - anchor.x) * layout.scaleX < 2 ? null : head;
+            const { anchor, pointerWord } = current;
+            const offset = head.index - anchor.index;
+            const previousOffset = pointerWord.index - anchor.index;
+            const withinWord = (head.x - anchor.x) * (anchor.rtl ? -1 : 1) * layout.scaleX;
+            const direction = offset || (head.rect === anchor.rect && Math.abs(withinWord) >= 2 ? Math.sign(withinWord) : 0);
+            if (current.erasing === undefined && direction) {
+                current.erasing = !!current.original && (current.original.backwards ? direction > 0 : direction < 0);
+            }
+            if (current.erasing) {
+                const reverse = current.original.backwards ? direction > 0 : direction < 0;
+                current.erase = reverse ? { start: Math.min(anchor.index, head.index), end: Math.max(anchor.index, head.index), anchor, head } : null;
+                paintPreview();
+                return;
+            }
+            const movesBackInsideWord = offset && offset === previousOffset && head.rect === pointerWord.rect &&
+                (head.x - pointerWord.x) * (head.rtl ? -1 : 1) * offset < 0;
+            if (offset !== previousOffset) {
+                current.retracting = offset * previousOffset >= 0 && Math.abs(offset) < Math.abs(previousOffset);
+            }
+            current.pointerWord = head;
             current.start = Math.min(anchor.index, head.index);
             current.end = Math.max(anchor.index, head.index);
+            if (current.retracting) {
+                const farEdgeIsRight = (offset > 0) !== head.rtl;
+                current.head = offset === 0 ? null : { ...head, x: head.rect.x + (farEdgeIsRight ? head.rect.w : 0) };
+            } else if (!movesBackInsideWord) {
+                current.head = head.rect === anchor.rect && Math.abs(head.x - anchor.x) * layout.scaleX < 2 ? null : head;
+            }
         } else {
-            const edge = clipPenPoint(x, y, current.points, layout, current.clip);
-            const [px, py] = penPoint(edge?.[0] ?? x, edge?.[1] ?? y, layout);
+            const { left, top, right, bottom } = current.clip;
+            // Keep pointer capture until release and keep the ink within the drawable area.
+            const [px, py] = penPoint(Math.max(left, Math.min(x, right)), Math.max(top, Math.min(y, bottom)), layout);
             const end = current.points.length;
             const distance = Math.abs(current.points[end - 2] - px) + Math.abs(current.points[end - 1] - py);
-            if ((distance >= 2 && end < 4096) || (edge && distance > 0)) {
+            if (distance >= 2 && end < 4096) {
                 shareMargin(current, [px, py]);
                 current.points.push(px, py);
-            }
-            if (edge) {
-                commitGesture(current);
-                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                    event.currentTarget.releasePointerCapture(event.pointerId);
-                }
-                return;
             }
             const now = performance.now();
             if (current.sendPreview && now - current.lastPreview >= PREVIEW_MS && current.points.length > current.sent) {
@@ -278,8 +320,29 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
     function commitGesture(current) {
         gesture.current = null;
         const { id, kind, points, start, end } = current;
-        const mark = kind === 'pen' ? { id, kind, points: simplifyStroke(points) } : { id, kind, start, end };
-        pending.current = mark;
+        if (current.erasing && !current.erase) {
+            paintPreview();
+            return;
+        }
+        if (kind === 'highlight' && !current.erasing) {
+            if (current.retracting && start === end) {
+                paintPreview();
+                return;
+            }
+            const highlights = marksRef.current.filter(mark => mark.kind === 'highlight').sort((a, b) => a.start - b.start);
+            let coveredThrough = start - 1;
+            for (const mark of highlights) {
+                if (mark.start <= Math.max(start, coveredThrough)) coveredThrough = Math.max(coveredThrough, mark.end);
+            }
+            if (coveredThrough >= end) {
+                paintPreview();
+                return;
+            }
+        }
+        const mark = current.erase ? { action: 'erase-highlight', start: current.erase.start, end: current.erase.end } : kind === 'pen'
+            ? { id, kind, points: simplifyStroke(points) }
+            : { id, kind, start, end, ...(current.pointerWord.index < current.anchor.index && { backwards: true }) };
+        pending.current = current.erase ? { erase: mark } : mark;
         clearTimeout(pendingTimer.current);
         pendingTimer.current = setTimeout(() => { pending.current = null; paintPreview(); }, PREVIEW_TTL);
         onCommit?.(mark);

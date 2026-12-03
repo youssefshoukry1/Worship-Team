@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Ellipsis, Highlighter, LineSquiggle, Pencil, Undo2 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { showToast } from '../components/ToastContainer';
+import { eraseHighlightWords } from './annotationGeometry';
 
 const EMPTY = [];
 const button = 'grid size-9 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-white/10 disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-sky-400';
@@ -34,6 +35,11 @@ export function usePresenterAnnotations({ hymn, slide, room, state, send }) {
         }
         const next = new Map(local);
         if (update.action === 'clear') next.delete(slide);
+        else if (update.action === 'erase-highlight') {
+            const remaining = eraseHighlightWords(marks, update.start, update.end);
+            if (remaining.filter(mark => mark.kind === 'highlight').length > 32) return onError('limit');
+            next.set(slide, remaining);
+        }
         else if (update.action === 'undo' && marks.length <= 1) next.delete(slide);
         else next.set(slide, update.action === 'undo' ? marks.slice(0, -1) : [...marks, update]);
         if (JSON.stringify([...next]).length > 128 * 1024) { onError('limit'); return; }
