@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Ellipsis, Highlighter, Pencil, Undo2 } from 'lucide-react';
+import { Ellipsis, Highlighter, LineSquiggle, Pencil, Undo2 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { showToast } from '../components/ToastContainer';
 
@@ -54,7 +54,7 @@ export default function PresenterAnnotationTools({ annotations }) {
     const { t } = useLanguage();
     const [more, setMore] = useState(false);
     const { open, toggle, mode, toggleMode, marks, change } = annotations;
-    const tools = [['highlight', 'annotationHighlight', Highlighter], ['pen', 'annotationPen', Pencil]];
+    const tools = [['highlight', 'annotationHighlight', Highlighter], ['pen', 'annotationPen', LineSquiggle]];
     return (
         <div className="relative flex items-center" data-presentation-annotation-tools>
             <button type="button" className={`${button} bg-white/5`} onClick={() => { setMore(false); toggle(); }}

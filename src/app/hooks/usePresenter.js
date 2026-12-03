@@ -108,7 +108,7 @@ export function usePresentationControls({
     }
   }, [pageActive]);
 
-  const { isConnected, broadcastHymn, broadcastSlide, clearDisplay, toggleAudio, isAudioActive, audioPending, audioError, audioTransport, annotationState, sendAnnotation } = usePresentation(
+  const { isConnected, broadcastHymn, broadcastSlide, clearDisplay, toggleAudio, isAudioActive, audioPending, audioError, audioTransport, annotationState, sendAnnotation, sendAnnotationLayout } = usePresentation(
     pageActive ? dataShowId || null : null,
     'controller'
   );
@@ -598,6 +598,7 @@ export function usePresentationControls({
   return {
     annotationState,
     sendAnnotation,
+    sendAnnotationLayout,
     broadcastLocalSlide,
     clearDisplay,
     dataShowActiveBg,

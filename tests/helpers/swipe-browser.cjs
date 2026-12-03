@@ -29,9 +29,14 @@ async function stop() {
   if (server) await new Promise(resolve => server.close(resolve));
 }
 
-async function setup(t, engine, { href = '/', platform = 'ios', authenticated = true, profile = {}, deferIdle = false, waitForPrayReads = true, beforeNavigate, contextOptions = {} } = {}) {
+async function newContext(t, engine, contextOptions = {}) {
   const context = await browsers[engine].newContext({ ...devices['iPhone 13'], ...contextOptions, serviceWorkers: 'block' });
   t.after(() => context.close());
+  return context;
+}
+
+async function setup(t, engine, { href = '/', platform = 'ios', authenticated = true, profile = {}, deferIdle = false, waitForPrayReads = true, beforeNavigate, contextOptions = {} } = {}) {
+  const context = await newContext(t, engine, contextOptions);
   const page = await context.newPage();
   if (deferIdle) await page.addInitScript(() => {
     // Hold idle warming to exercise a genuinely cold neighboring page.
@@ -123,4 +128,4 @@ async function setup(t, engine, { href = '/', platform = 'ios', authenticated = 
 }
 
 
-module.exports = { start, stop, setup, getBase: () => base };
+module.exports = { start, stop, setup, newContext, getBase: () => base };

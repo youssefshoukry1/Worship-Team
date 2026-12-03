@@ -56,6 +56,13 @@ export function usePresentation(dataShowId, role = 'controller') {
         });
     }, [dataShowId, role]);
 
+    const sendAnnotationLayout = useCallback((target, change) => {
+        const socket = socketRef.current;
+        if (!socket?.connected || !joinedRef.current || !target || role !== 'controller') return false;
+        socket.emit('annotations:layout', { room: dataShowId, deck: target.deck, slide: target.slide, ...change });
+        return true;
+    }, [dataShowId, role]);
+
     const closeLimitModal = useCallback(() => {
         setLimitModalInfo({ show: false, message: '', resetAt: null });
     }, []);
@@ -193,6 +200,10 @@ export function usePresentation(dataShowId, role = 'controller') {
                     cleanupAudio();
                 });
                 socket.on('annotations:snapshot', setAnnotationState);
+                socket.on('annotations:layout', ({ deck, slide, layout, inkMargin }) => {
+                    setAnnotationState(current => current?.deck === deck && current.slide === slide
+                        ? { ...current, ...(layout && { layout }), ...(inkMargin && { inkMargin }) } : current);
+                });
                 socket.on('annotations:preview', preview => annotationPreview.current?.(preview));
                 socket.on('annotations:delta', delta => {
                     setAnnotationState(current => {
@@ -367,6 +378,7 @@ export function usePresentation(dataShowId, role = 'controller') {
         displayState,
         annotationState,
         sendAnnotation,
+        sendAnnotationLayout,
         subscribeAnnotationPreview,
         toggleAudio,
         isAudioActive,

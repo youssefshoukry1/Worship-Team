@@ -65,7 +65,7 @@ test('a joined room matches the presenter’s Arabic verse typography and line b
   await hostVerse.waitFor();
 
   const joined = await page.context().newPage();
-  await joined.setViewportSize(page.viewportSize());
+  await joined.setViewportSize({ width: 1024, height: 640 });
   await joined.route(url => url.origin !== getBase(), route =>
     route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } }));
   await joined.routeWebSocket(url => url.pathname.includes('/socket.io/'), socket => {
@@ -86,7 +86,9 @@ test('a joined room matches the presenter’s Arabic verse typography and line b
     const { fontFamily, fontSize, fontWeight, letterSpacing, lineHeight, direction, whiteSpace } = getComputedStyle(element);
     const range = document.createRange();
     range.selectNodeContents(element);
-    const lines = Array.from(range.getClientRects(), rect => Math.round(rect.width));
+    const slide = element.closest('[data-bible-presentation-slide]');
+    const scale = slide.getBoundingClientRect().width / slide.clientWidth;
+    const lines = Array.from(range.getClientRects(), rect => Math.round(rect.width / scale));
     return { fontFamily, fontSize, fontWeight, letterSpacing, lineHeight, direction, whiteSpace, lines };
   });
   const actual = await typography(joinedVerse);

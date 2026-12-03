@@ -5,7 +5,6 @@ import Image from 'next/image';
 import { usePresentation } from '../../hooks/usePresentation';
 import PresentationAudio from '../PresentationAudio';
 import BiblePresentationVerse from '../BiblePresentationVerse';
-import PresentationAnnotationLayer from '../PresentationAnnotationLayer';
 import { readBiblePresentationReference } from '../biblePresentationDetails';
 import { useLanguage } from '../../context/LanguageContext';
 import { useSearchParams } from 'next/navigation';
@@ -403,7 +402,7 @@ function DisplayContent() {
                             <button
                                 onClick={() => changeScale(-SCALE_STEP)}
                                 disabled={fontScale <= SCALE_MIN}
-                                title="Decrease font size"
+                                title={isBibleVerse ? 'Zoom out' : 'Decrease font size'}
                                 style={{
                                     width: 32, height: 32, borderRadius: '50%',
                                     background: 'rgba(255,255,255,0.06)',
@@ -434,7 +433,7 @@ function DisplayContent() {
                             <button
                                 onClick={() => changeScale(SCALE_STEP)}
                                 disabled={fontScale >= SCALE_MAX}
-                                title="Increase font size"
+                                title={isBibleVerse ? 'Zoom in' : 'Increase font size'}
                                 style={{
                                     width: 32, height: 32, borderRadius: '50%',
                                     background: 'rgba(255,255,255,0.06)',
@@ -492,7 +491,7 @@ function DisplayContent() {
                             exit={{ opacity: 0, scale: 0.85 }}
                             transition={{ duration: 0.18 }}
                             onClick={() => setControlsOpen(true)}
-                            title="Font size"
+                            title={isBibleVerse ? 'Zoom' : 'Font size'}
                             style={{
                                 width: 36, height: 36, borderRadius: '50%',
                                 background: 'rgba(10,15,30,0.65)',
@@ -536,9 +535,12 @@ function DisplayContent() {
                             className={`relative w-full flex flex-col items-center justify-center pb-[calc(4em_+_1px)] text-center ${isBibleVerse ? 'h-full' : ''}`}
                         >
                             {/* ── Lyrics / Bible Container ── */}
-                            <div className="presentation-wrapper w-full max-w-5xl">
+                            <div className={`presentation-wrapper w-full ${isBibleVerse ? 'flex min-h-0 flex-1 flex-col' : 'max-w-5xl'}`}>
                                 {isBibleVerse ? (
-                                    <BiblePresentationVerse text={slideData.text} fontScale={fontScale} />
+                                    <BiblePresentationVerse text={slideData.text} zoom={fontScale} target={annotatedSlide} annotations={annotatedSlide && {
+                                        marks: annotatedSlide.marks, target: annotatedSlide,
+                                        subscribe: presentation.subscribeAnnotationPreview,
+                                    }} />
                                 ) : slideData?.type === 'verse' ? (
                                     <VerseSlide slide={slideData} fontScale={fontScale} />
                                 ) : (
@@ -550,9 +552,6 @@ function DisplayContent() {
                                     />
                                 )}
                             </div>
-                            {annotatedSlide && <PresentationAnnotationLayer key={annotatedSlide.deck}
-                                marks={annotatedSlide.marks} target={annotatedSlide} layoutKey={fontScale}
-                                subscribe={presentation.subscribeAnnotationPreview} />}
                         </motion.div>
                     )}
                 </AnimatePresence>

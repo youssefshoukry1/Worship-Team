@@ -2,7 +2,6 @@
 
 import LocalFullscreenButton from '../presentation/local/LocalFullscreenButton';
 import BiblePresentationVerse from '../presentation/BiblePresentationVerse';
-import PresentationAnnotationLayer from '../presentation/PresentationAnnotationLayer';
 import PresenterAnnotationTools, { usePresenterAnnotations } from '../presentation/PresenterAnnotationTools';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
@@ -80,10 +79,11 @@ export default function HymnPresentation({ view }) {
     state: view.annotationState, send: view.sendAnnotation,
   });
   const desktopPresentation = presentationViewport.width >= 640;
-  const annotationLayer = () => (annotations.mode || annotations.marks.length > 0) && (
-    <PresentationAnnotationLayer key={dataShowIndex} mode={annotations.mode} marks={annotations.marks}
-      target={annotations.target} onCommit={annotations.onCommit} onPreview={annotations.onPreview} />
-  );
+  const slideAnnotations = (annotations.mode || annotations.marks.length > 0) ? {
+    mode: annotations.mode, marks: annotations.marks, target: annotations.target,
+    onCommit: annotations.onCommit, onPreview: annotations.onPreview,
+    onInkMargin: annotations.target ? inkMargin => view.sendAnnotationLayout(annotations.target, { inkMargin }) : undefined,
+  } : null;
   const toggleControls = () => {
     const collapsed = !controlsCollapsed;
     setControlsCollapsed(collapsed);
@@ -124,7 +124,7 @@ export default function HymnPresentation({ view }) {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 30 }}
                 transition={{ duration: 0.18, ease: 'easeInOut' }}
-                className="absolute inset-0 flex flex-col items-center justify-center px-6 py-4 text-center overflow-hidden"
+                className={`absolute inset-0 flex flex-col items-center justify-center text-center overflow-hidden ${annotations.enabled ? '' : 'px-6 py-4'}`}
               >
                 {(() => {
                   const s = dataShowSlides[dataShowIndex];
@@ -133,17 +133,17 @@ export default function HymnPresentation({ view }) {
                   return (
                     <>
                       {s.title && (
-                        <div className={`absolute top-4 left-1/2 -translate-x-1/2 text-[10px] font-black uppercase tracking-[0.3em] px-4 py-1 rounded-full border
+                        <div className={`absolute top-4 left-1/2 z-20 -translate-x-1/2 text-[10px] font-black uppercase tracking-[0.3em] px-4 py-1 rounded-full border
                           ${isChorus ? 'text-yellow-300 bg-yellow-500/10 border-yellow-500/30' : 'text-white/40 bg-white/5 border-white/10'}`}
                           dir="rtl"
                         >
                           {s.title}
                         </div>
                       )}
-                      {selectedLyricsHymn?.isBible ? <>
-                        <BiblePresentationVerse text={s.text} />
-                        {!desktopPresentation && annotationLayer()}
-                      </> : (
+                      {selectedLyricsHymn?.isBible ? (
+                        <BiblePresentationVerse text={s.text} zoom={dataShowFontScale} target={annotations.target} onLayout={view.sendAnnotationLayout}
+                          insetX={24} insetY={16} annotations={desktopPresentation ? null : slideAnnotations} />
+                      ) : (
                       <div className="w-full flex flex-col items-center gap-0 overflow-hidden" dir="rtl">
                         {s.text.split('\n').map((line, idx) => {
                           if (!line.trim()) return <div key={idx} className="h-2" />;
@@ -233,7 +233,7 @@ export default function HymnPresentation({ view }) {
               </div>
 
               {/* Bottom thumbnail strip */}
-              <div className="shrink-0 bg-black/50 border-t border-white/10 py-3 px-3">
+              <div className="shrink-0 bg-app-page py-3 px-3">
                 <div ref={thumbContainerRef} className="flex gap-2.5 overflow-x-auto pb-1" dir="rtl" style={{ scrollbarWidth: 'none' }}>
                   {dataShowSlides.map((slide, i) => {
                     const isActive = dataShowIndex === i;
@@ -241,21 +241,23 @@ export default function HymnPresentation({ view }) {
                     return (
                       <button
                         key={i}
+                        aria-current={isActive ? 'true' : undefined}
                         onClick={() => { setDataShowIndex(i); broadcastLocalSlide(dataShowSlides, i, selectedLyricsHymn?.title); }}
-                        className={`relative flex-none flex flex-col w-24 h-20 p-2 rounded-xl border text-right transition-all duration-200 overflow-hidden
+                        className={`flex-none flex flex-col w-24 h-20 p-2 rounded-xl text-right transition-colors duration-150 overflow-hidden
+                          focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-400
                           ${isActive
-                            ? 'bg-sky-500/25 border-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.35)]'
-                            : 'bg-white/5 border-white/10 opacity-60 active:opacity-100'}`}
+                            ? 'bg-sky-500/15 text-slate-100'
+                            : 'bg-app-raised text-slate-300 active:bg-white/10'}`}
                       >
-                        {isActive && <div className="absolute inset-0 bg-linear-to-b from-sky-500/10 to-transparent pointer-events-none" />}
-                        <div className="flex items-center justify-between mb-1 relative z-10" dir="ltr">
-                          <span className="text-[9px] font-mono text-gray-500">{i + 1}</span>
-                          {isActive
-                            ? <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                            : slide.title && <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded-full ${isChorus ? 'text-yellow-300 bg-yellow-500/20' : 'text-gray-400 bg-white/10'}`}>{slide.title.slice(0, 6)}</span>
-                          }
+                        <div className="flex w-full items-center justify-between gap-1 mb-1 min-h-4 text-[9px] font-semibold" dir="ltr">
+                          <span dir="auto" className={isActive ? 'text-sky-300' : 'text-slate-400'}>
+                            {annotations.enabled && slide.title ? slide.title : i + 1}
+                          </span>
+                          {!annotations.enabled && slide.title && (
+                            <span dir="auto" className={`truncate ${isChorus ? 'text-amber-300' : 'text-slate-400'}`}>{slide.title}</span>
+                          )}
                         </div>
-                        <div className={`flex-1 text-[9px] text-gray-300 line-clamp-3 text-right relative z-10 ${selectedLyricsHymn?.isBible ? 'font-arabic font-normal leading-relaxed' : 'font-semibold leading-tight'}`}>
+                        <div className={`flex-1 text-[9px] line-clamp-3 text-right ${annotations.enabled ? 'font-arabic font-normal leading-relaxed' : 'font-semibold leading-tight'}`}>
                           {slide.text.replace(/\[.*?\]/g, '')}
                         </div>
                       </button>
@@ -509,7 +511,7 @@ export default function HymnPresentation({ view }) {
               </div>
               {annotations.enabled && <div className="relative z-20 mb-2 flex" dir="ltr"><PresenterAnnotationTools annotations={annotations} /></div>}
               <div
-                className="flex-1 border border-white/10 rounded-3xl p-8 flex flex-col justify-center items-center text-center relative shadow-[inset_0_0_40px_rgba(0,0,0,0.5)] overflow-hidden transition-all duration-300"
+                className={`flex-1 border border-white/10 rounded-3xl flex flex-col justify-center items-center text-center relative shadow-[inset_0_0_40px_rgba(0,0,0,0.5)] overflow-hidden transition-all duration-300 ${annotations.enabled ? '' : 'p-8'}`}
                 style={{
                   background: dataShowActiveBg === 'default'
                     ? 'radial-gradient(ellipse 80% 60% at 50% 40%, #0d1527 0%, #070a14 100%)'
@@ -518,10 +520,9 @@ export default function HymnPresentation({ view }) {
               >
                 <div className="absolute top-0 left-0 w-full h-1 bg-linear-to-r from-transparent via-gray-500/20 to-transparent" />
                 {selectedLyricsHymn?.isBible ? (
-                  <>
-                    <BiblePresentationVerse text={dataShowSlides[dataShowIndex]?.text || 'لا يوجد نص'} />
-                    {desktopPresentation && annotationLayer()}
-                  </>
+                  <BiblePresentationVerse key={dataShowIndex} text={dataShowSlides[dataShowIndex]?.text || 'لا يوجد نص'}
+                    zoom={dataShowFontScale} target={annotations.target} onLayout={view.sendAnnotationLayout} insetX={32} insetY={32}
+                    annotations={desktopPresentation ? slideAnnotations : null} />
                 ) : (
                   <div className="wrap-break-word whitespace-pre-line text-2xl sm:text-4xl font-extrabold text-white leading-relaxed drop-shadow-[0_5px_15px_rgba(0,0,0,0.8)]">
                     {dataShowSlides[dataShowIndex] ? dataShowSlides[dataShowIndex].text.replace(/\[.*?\]/g, '') : 'لا يوجد نص'}
@@ -533,7 +534,7 @@ export default function HymnPresentation({ view }) {
                     <span className="text-sm font-bold text-amber-500/80">الشاشة الحية مخفية (Blackout)</span>
                   </div>
                 )}
-                <div className="absolute bottom-4 left-4 bg-black/40 backdrop-blur-md border border-white/5 px-3 py-1 rounded-lg text-xs font-medium text-gray-400">
+                <div className="pointer-events-none absolute bottom-4 left-4 z-20 bg-black/40 backdrop-blur-md border border-white/5 px-3 py-1 rounded-lg text-xs font-medium text-gray-400">
                   معاينة
                 </div>
               </div>
