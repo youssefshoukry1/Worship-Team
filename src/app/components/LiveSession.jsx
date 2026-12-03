@@ -49,7 +49,7 @@ export function LiveSessionPanel({ presenter, compact = false }) {
   const {
     showSessionPanel, dataShowId, setDataShowId, dataShowIdInput, setDataShowIdInput,
     handleCreateSession, handleJoinSession, createSessionError, isCreatingSession, isJoiningSession,
-    toggleAudio, isAudioActive, clearDisplay, isRestoringSession,
+    toggleAudio, isAudioActive, audioPending, audioError, audioTransport, clearDisplay, isRestoringSession,
   } = presenter;
 
   if (!showSessionPanel) return null;
@@ -110,13 +110,16 @@ export function LiveSessionPanel({ presenter, compact = false }) {
           {/* Microphone Toggle Button */}
           <button
             onClick={toggleAudio}
+            data-live-audio-transport={audioTransport || undefined}
+            aria-pressed={isAudioActive}
             className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-all flex-1 ${isAudioActive
               ? 'bg-sky-500/10 border-sky-500/30 text-sky-400 hover:bg-sky-500/20'
               : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
               }`}
           >
-            {isAudioActive ? <Mic size={13} className="text-sky-400 animate-pulse" /> : <MicOff size={13} />}
-            {isAudioActive ? 'Mic On' : compact ? 'Mic off' : 'Turn On Mic'}
+            {audioPending ? <Loader2 size={13} className="animate-spin" /> : isAudioActive
+              ? <Mic size={13} className="text-sky-400 animate-pulse" /> : <MicOff size={13} />}
+            {audioPending ? 'Cancel mic' : isAudioActive ? 'Mic On' : compact ? 'Mic off' : 'Turn On Mic'}
           </button>
 
           {/* End Session Button */}
@@ -133,6 +136,11 @@ export function LiveSessionPanel({ presenter, compact = false }) {
           </button>
         </div>
       )}
+      {audioError && <p role="status" className="mt-2 text-xs text-rose-300">
+        {audioError === 'AUDIO_MIC_UNAVAILABLE' ? 'Could not access the microphone.'
+          : audioError === 'AUDIO_ROOM_REQUIRED' ? 'Wait for the room to connect, then try again.'
+          : 'Audio could not connect. Your slides are still live.'}
+      </p>}
     </div>
   );
 }

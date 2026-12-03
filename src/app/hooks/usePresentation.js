@@ -24,6 +24,15 @@ export function usePresentation(dataShowId, role = 'controller') {
     // WebRTC logic
     const [isAudioActive, setIsAudioActive] = useState(false);
     const [remoteAudioStream, setRemoteAudioStream] = useState(null);
+    const [audioPending, setAudioPending] = useState(false);
+    const [audioError, setAudioError] = useState(null);
+    const [audioTransport, setAudioTransport] = useState(null);
+    const [remoteAudioLive, setRemoteAudioLive] = useState(false);
+    const audioStatusRef = useRef(null);
+    const audioConnectionRef = useRef(null);
+    const hostAudioRef = useRef(null);
+    const joinedRef = useRef(false);
+
 
     // Controller specific
     const localStreamRef = useRef(null);
@@ -41,7 +50,71 @@ export function usePresentation(dataShowId, role = 'controller') {
         setLimitModalInfo({ show: false, message: '', resetAt: null });
     }, []);
 
+    const stopSfu = useCallback(() => {
+        const connection = audioConnectionRef.current;
+        audioConnectionRef.current = null;
+        connection?.abort();
+    }, []);
+
+    const stopHostAudio = useCallback(() => {
+        const host = hostAudioRef.current;
+        hostAudioRef.current = null;
+        if (host?.transport === 'legacy' && socketRef.current?.connected) {
+            socketRef.current.emit('audio-stopped', { dataShowId });
+        }
+        stopSfu();
+        localStreamRef.current?.getTracks().forEach(track => track.stop());
+        localStreamRef.current = null;
+        Object.values(peersRef.current).forEach(peer => peer.close());
+        peersRef.current = {};
+        setIsAudioActive(false);
+        setAudioPending(false);
+        setAudioTransport(null);
+    }, [dataShowId, stopSfu]);
+
+    const retryRemoteAudio = useCallback(async () => {
+        const socket = socketRef.current;
+        if (role === 'controller' || !socket?.connected || !audioStatusRef.current?.active ||
+            audioConnectionRef.current) return;
+        const operation = new AbortController();
+        audioConnectionRef.current = operation;
+        setAudioPending(true);
+        setAudioError(null);
+        try {
+            const { connectPresentationAudio } = await import('../presentation/presentationSfuAudio');
+            await connectPresentationAudio({
+                socket, signal: operation.signal,
+                onTrack: stream => setRemoteAudioStream(stream),
+                onConnectionLost: () => {
+                    if (audioConnectionRef.current !== operation) return;
+                    stopSfu();
+                    setRemoteAudioStream(null);
+                    setAudioTransport(null);
+                    setAudioPending(false);
+                    setAudioError('AUDIO_CONNECTION_LOST');
+                },
+            });
+            if (audioConnectionRef.current === operation) setAudioTransport('cloudflare');
+        } catch (error) {
+            if (audioConnectionRef.current !== operation) return;
+            stopSfu();
+            setRemoteAudioStream(null);
+            setAudioError(error.code || 'AUDIO_SERVICE_UNAVAILABLE');
+        } finally {
+            if (!operation.signal.aborted || !audioConnectionRef.current) setAudioPending(false);
+        }
+    }, [role, stopSfu]);
+
     const cleanupWebRTC = useCallback(() => {
+        audioStatusRef.current = null;
+        joinedRef.current = false;
+        hostAudioRef.current = null;
+        stopSfu();
+        setAudioPending(false);
+        setAudioError(null);
+        setAudioTransport(null);
+        setRemoteAudioLive(false);
+
         if (localStreamRef.current) {
             localStreamRef.current.getTracks().forEach(track => track.stop());
             localStreamRef.current = null;
@@ -56,7 +129,7 @@ export function usePresentation(dataShowId, role = 'controller') {
         }
         setRemoteAudioStream(null);
         currentControllerIdRef.current = null;
-    }, []);
+    }, [stopSfu]);
 
     // Countdown interval for presenter timer
     useEffect(() => {
@@ -153,8 +226,31 @@ export function usePresentation(dataShowId, role = 'controller') {
                     });
                 });
 
+                socket.on('live-audio:status', status => {
+                    audioStatusRef.current = status;
+                    if (role === 'controller') return;
+                    setRemoteAudioLive(Boolean(status.active));
+                    if (status.active) {
+                        if (viewerPeerRef.current) {
+                            viewerPeerRef.current.close();
+                            viewerPeerRef.current = null;
+                            setRemoteAudioStream(null);
+                        }
+                        currentControllerIdRef.current = null;
+                        void retryRemoteAudio();
+                    } else {
+                        const hasSfu = Boolean(audioConnectionRef.current);
+                        stopSfu();
+                        if (hasSfu) setRemoteAudioStream(null);
+                        setAudioPending(false);
+                        setAudioError(null);
+                        if (hasSfu) setAudioTransport(null);
+                    }
+                });
+
                 // Display / remote roles listen for updates.
                 socket.on('display-update', (state) => {
+                    if (state.type === 'sync') joinedRef.current = true;
                     setDisplayState(prev => {
                         if (
                             prev && state.slides === undefined &&
@@ -174,13 +270,13 @@ export function usePresentation(dataShowId, role = 'controller') {
                 // --- WebRTC signaling ---
 
                 socket.on('audio-started', ({ controllerId }) => {
-                    if (role === 'controller') return;
+                    if (role === 'controller' || audioStatusRef.current?.active) return;
                     currentControllerIdRef.current = controllerId;
                     socket.emit('request-audio', { targetId: controllerId });
                 });
 
                 socket.on('audio-stopped', () => {
-                    if (role === 'controller') return;
+                    if (role === 'controller' || audioStatusRef.current?.active) return;
                     setRemoteAudioStream(null);
                     currentControllerIdRef.current = null;
                     if (viewerPeerRef.current) {
@@ -190,8 +286,8 @@ export function usePresentation(dataShowId, role = 'controller') {
                 });
 
                 socket.on('request-audio', async ({ from }) => {
-                    if (role !== 'controller') return;
-                    if (!localStreamRef.current) return;
+                    if (role !== 'controller' || hostAudioRef.current?.transport !== 'legacy' || !localStreamRef.current) return;
+                    peersRef.current[from]?.close();
 
                     const pc = new RTCPeerConnection(ICE_SERVERS);
                     peersRef.current[from] = pc;
@@ -216,7 +312,8 @@ export function usePresentation(dataShowId, role = 'controller') {
                 });
 
                 socket.on('webrtc-offer', async ({ from, offer }) => {
-                    if (role === 'controller') return;
+                    if (role === 'controller' || audioStatusRef.current?.active) return;
+                    if (currentControllerIdRef.current && currentControllerIdRef.current !== from) return;
 
                     if (viewerPeerRef.current) {
                         viewerPeerRef.current.close();
@@ -232,6 +329,7 @@ export function usePresentation(dataShowId, role = 'controller') {
                     };
 
                     pc.ontrack = (event) => {
+                        if (viewerPeerRef.current !== pc || audioStatusRef.current?.active) return;
                         if (event.streams && event.streams[0]) {
                             setRemoteAudioStream(event.streams[0]);
                         } else {
@@ -291,32 +389,67 @@ export function usePresentation(dataShowId, role = 'controller') {
             socketRef.current = null;
             setIsConnected(false);
         };
-    }, [dataShowId, role, cleanupWebRTC]);
+    }, [dataShowId, role, cleanupWebRTC, retryRemoteAudio, stopSfu]);
 
     const toggleAudio = useCallback(async () => {
-        if (!socketRef.current || !dataShowId || role !== 'controller') return;
-
-        if (isAudioActive) {
-            if (localStreamRef.current) {
-                localStreamRef.current.getTracks().forEach(track => track.stop());
-                localStreamRef.current = null;
-            }
-            Object.values(peersRef.current).forEach(pc => pc.close());
-            peersRef.current = {};
-            setIsAudioActive(false);
-            socketRef.current.emit('audio-stopped', { dataShowId });
-        } else {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                localStreamRef.current = stream;
-                setIsAudioActive(true);
-                socketRef.current.emit('audio-started', { dataShowId, controllerId: socketRef.current.id });
-            } catch (err) {
-                console.error('Failed to get microphone:', err);
-                alert('Could not access microphone.');
-            }
+        const socket = socketRef.current;
+        if (!socket?.connected || !dataShowId || role !== 'controller') return;
+        if (hostAudioRef.current) {
+            stopHostAudio();
+            setAudioError(null);
+            return;
         }
-    }, [isAudioActive, dataShowId, role]);
+        if (!joinedRef.current) {
+            setAudioError('AUDIO_ROOM_REQUIRED');
+            return;
+        }
+
+        const host = { transport: null };
+        hostAudioRef.current = host;
+        setAudioPending(true);
+        setAudioError(null);
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (hostAudioRef.current !== host || socketRef.current !== socket || !socket.connected) {
+                stream.getTracks().forEach(track => track.stop());
+                return;
+            }
+            localStreamRef.current = stream;
+            if (audioStatusRef.current?.available) {
+                const operation = new AbortController();
+                audioConnectionRef.current = operation;
+                try {
+                    const { connectPresentationAudio } = await import('../presentation/presentationSfuAudio');
+                    await connectPresentationAudio({
+                        socket, stream, signal: operation.signal,
+                        onConnectionLost: () => {
+                            if (hostAudioRef.current !== host) return;
+                            stopHostAudio();
+                            setAudioError('AUDIO_CONNECTION_LOST');
+                        },
+                    });
+                    host.transport = 'cloudflare';
+                } catch (error) {
+                    if (hostAudioRef.current !== host || error.code !== 'AUDIO_HOST_NOT_ELIGIBLE') throw error;
+                    stopSfu();
+                }
+            }
+            if (hostAudioRef.current !== host) return;
+            if (!host.transport) {
+                host.transport = 'legacy';
+                socket.emit('audio-started', { dataShowId, controllerId: socket.id });
+            }
+            setAudioTransport(host.transport);
+            setIsAudioActive(true);
+        } catch (error) {
+            if (hostAudioRef.current !== host) return;
+            const code = localStreamRef.current ? error.code || 'AUDIO_SERVICE_UNAVAILABLE' : 'AUDIO_MIC_UNAVAILABLE';
+            stopHostAudio();
+            setAudioError(code);
+        } finally {
+            if (hostAudioRef.current === host) setAudioPending(false);
+        }
+    }, [dataShowId, role, stopHostAudio, stopSfu]);
 
     const broadcastHymn = useCallback((hymn, slides) => {
         if (!socketRef.current || !dataShowId) return;
@@ -351,6 +484,11 @@ export function usePresentation(dataShowId, role = 'controller') {
         toggleAudio,
         isAudioActive,
         remoteAudioStream,
+        remoteAudioLive,
+        retryRemoteAudio,
+        audioPending,
+        audioError,
+        audioTransport,
         remainingSeconds,
         formattedRemainingTime,
         limitModalInfo,

@@ -107,7 +107,7 @@ export function usePresentationControls({
     }
   }, [pageActive]);
 
-  const { isConnected, broadcastHymn, broadcastSlide, clearDisplay, toggleAudio, isAudioActive } = usePresentation(
+  const { isConnected, broadcastHymn, broadcastSlide, clearDisplay, toggleAudio, isAudioActive, audioPending, audioError, audioTransport } = usePresentation(
     pageActive ? dataShowId || null : null,
     'controller'
   );
@@ -617,7 +617,7 @@ export function usePresentationControls({
     handleSetDesktopSearchType,
     handleUploadBackground,
     increaseFontSize,
-    isAudioActive,
+    isAudioActive, audioPending, audioError, audioTransport,
     isConnected,
     createSessionError, isCreatingSession,
     isJoiningSession,

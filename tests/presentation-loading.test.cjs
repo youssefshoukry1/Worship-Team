@@ -5,15 +5,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/app/hooks/usePresentation.js'), 'utf8')
   .replace(/^import .*;$/gm, '').replaceAll('export function', 'function')
-  .replace("import('socket.io-client')", 'loadSocketClient()');
+  .replace("import('socket.io-client')", 'loadSocketClient()')
+  .replaceAll("import('../presentation/presentationSfuAudio')", 'loadSfu()');
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
-function setup(session, load) {
+function setup(session, load, audio = {}) {
   const effects = [], events = new Map(), handlers = new Map(), emitted = [], intervals = new Map();
   let connections = 0, disconnects = 0, stateIndex = 0;
   const states = [];
-  const socket = { id: 'controller-id',
+  const socket = { id: 'controller-id', connected: true,
     on(event, fn) { handlers.set(event, fn); return this; },
     emit(...args) { emitted.push(args); },
     disconnect() { disconnects++; },
@@ -25,6 +26,7 @@ function setup(session, load) {
     return socket;
   };
   const context = {
+    AbortController, navigator: { mediaDevices: { getUserMedia: audio.getUserMedia } }, loadSfu: audio.loadSfu,
     getApiBaseUrl: () => 'https://api.test/api', process: { env: {} }, console: { log() {}, error() {} },
     useRef: current => ({ current }), useCallback: fn => fn,
     useState(value) { const index = stateIndex++; states[index] = value; return [value, next => { states[index] = typeof next === 'function' ? next(states[index]) : next; }]; },
@@ -34,9 +36,10 @@ function setup(session, load) {
     localStorage: { removeItem() {} }, fetch: async () => ({}),
     window: { addEventListener: (name, fn) => events.set(name, fn), removeEventListener: name => events.delete(name) },
   };
-  vm.runInNewContext(source + ';globalThis.api=usePresentation(session, "controller");', { ...context, session });
+  const sandbox = { ...context, session };
+  vm.runInNewContext(source + ';globalThis.api=usePresentation(session, "controller");', sandbox);
   const cleanups = effects.map(effect => effect());
-  return { io, handlers, emitted, events, intervals, states, get connections() { return connections; }, get disconnects() { return disconnects; },
+  return { api: sandbox.api, io, handlers, emitted, events, intervals, states, get connections() { return connections; }, get disconnects() { return disconnects; },
     cleanup() { cleanups.forEach(fn => fn?.()); } };
 }
 
@@ -75,4 +78,103 @@ test('a failed socket import retries on reconnection instead of disabling the li
   h.handlers.get('connect')();
   assert.equal(h.emitted[0][1].dataShowId, 'restored-session');
   h.cleanup();
+});
+
+
+test('mic starts SFU lazily and stopping it releases capture without disconnecting slides', async () => {
+  let mediaStops = 0;
+  let loads = 0;
+  let signal;
+  const stream = { getTracks: () => [{ stop: () => mediaStops++ }] };
+  const h = setup('pilot-room', null, {
+    getUserMedia: async () => stream,
+    loadSfu: async () => {
+      loads++;
+      return { connectPresentationAudio: async params => {
+        assert.equal(params.stream, stream);
+        signal = params.signal;
+      } };
+    },
+  });
+  await flush();
+  h.handlers.get('connect')();
+  h.handlers.get('live-audio:status')({ available: true, active: false });
+  h.handlers.get('display-update')({ type: 'sync', slides: [] });
+  assert.equal(loads, 0);
+  await h.api.toggleAudio();
+  assert.equal(loads, 1);
+  assert.equal(h.emitted.some(([event]) => event === 'audio-started'), false);
+  await h.api.toggleAudio();
+  assert.equal(signal.aborted, true);
+  assert.equal(mediaStops, 1);
+  assert.equal(h.disconnects, 0);
+  h.cleanup();
+});
+
+test('a pending capture is released if the presenter leaves during the permission prompt', async () => {
+  const permission = deferred();
+  let mediaStops = 0;
+  const h = setup('pilot-room', null, { getUserMedia: () => permission.promise });
+  await flush();
+  h.handlers.get('connect')();
+  h.handlers.get('display-update')({ type: 'sync', slides: [] });
+  const pending = h.api.toggleAudio();
+  h.cleanup();
+  permission.resolve({ getTracks: () => [{ stop: () => mediaStops++ }] });
+  await pending;
+  assert.equal(mediaStops, 1);
+  assert.equal(h.emitted.some(([event]) => event === 'audio-started'), false);
+});
+
+test('Cloudflare transport negotiates one send-only microphone track before reporting ready', async () => {
+  const mediaSource = fs.readFileSync(path.join(__dirname, '../src/app/presentation/presentationSfuAudio.js'), 'utf8')
+    .replace('export async function', 'async function');
+  const operations = [];
+  const operation = new AbortController();
+  const track = {};
+  const stream = { getAudioTracks: () => [track] };
+  let peer;
+  class Peer extends EventTarget {
+    iceGatheringState = 'complete';
+    connectionState = 'new';
+    constructor(options) { super(); peer = this; assert.equal(options.iceServers[0].urls, 'turn:fixture'); }
+    addTransceiver(audio, options) {
+      assert.equal(audio, track);
+      assert.equal(options.direction, 'sendonly');
+      assert.equal(options.streams[0], stream);
+      return { mid: '0' };
+    }
+    async createOffer() { return { type: 'offer', sdp: 'host-sdp' }; }
+    async setLocalDescription(offer) { this.localDescription = offer; }
+    async setRemoteDescription(answer) {
+      assert.equal(answer.sdp, 'cloudflare-sdp');
+      this.connectionState = 'connected';
+    }
+    close() { this.connectionState = 'closed'; }
+  }
+  const socket = {
+    connected: true,
+    timeout() {
+      return { emit: (event, payload, reply) => {
+        operations.push(event);
+        if (event.endsWith(':prepare')) return reply(null, { ok: true, iceServers: [{ urls: 'turn:fixture' }] });
+        if (event.endsWith(':publish')) {
+          assert.equal(payload.mid, '0');
+          assert.equal(payload.description.sdp, 'host-sdp');
+          return reply(null, { ok: true, description: { type: 'answer', sdp: 'cloudflare-sdp' } });
+        }
+        assert.equal(peer.connectionState, 'connected');
+        return reply(null, { ok: true });
+      } };
+    },
+    emit: event => operations.push(event),
+  };
+  const sandbox = { RTCPeerConnection: Peer, clearTimeout, setTimeout };
+  vm.runInNewContext(mediaSource + ';globalThis.connect=connectPresentationAudio;', sandbox);
+  await sandbox.connect({ socket, stream, signal: operation.signal, onConnectionLost: assert.fail });
+  operation.abort();
+  assert.deepEqual(operations, [
+    'live-audio:prepare', 'live-audio:publish', 'live-audio:ready', 'live-audio:stop',
+  ]);
+  assert.equal(peer.connectionState, 'closed');
 });

@@ -1,9 +1,10 @@
 'use client';
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePresentation } from '../../hooks/usePresentation';
+import PresentationAudio from '../PresentationAudio';
 import { useSearchParams } from 'next/navigation';
-import { Wifi, WifiOff, Mic, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import { Wifi, WifiOff, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { Suspense } from 'react';
 import ChordLyrics from '../../components/ChordLyrics';
 
@@ -145,7 +146,6 @@ const S = {
         border: '1px solid rgba(52,211,153,0.25)',
         backdropFilter: 'blur(10px)',
     },
-    liveAudioText: { fontSize: 11, letterSpacing: '0.15em', color: 'rgba(52,211,153,0.8)', fontFamily: 'monospace' },
     rootFont: { fontFamily: "var(--font-amiri), 'Amiri', serif" },
 };
 
@@ -404,8 +404,8 @@ function BibleSlide({ slide, fontScale }) {
 function DisplayContent() {
     const searchParams = useSearchParams();
     const dataShowId = searchParams.get('dataShowId') || '';
-    const { isConnected, displayState, remoteAudioStream } = usePresentation(dataShowId, 'display');
-    const audioRef = useRef(null);
+    const presentation = usePresentation(dataShowId, 'display');
+    const { isConnected, displayState } = presentation;
 
     // ── Font Scale ─────────────────────────────────────────────────────
     const SCALE_KEY = 'presentation_font_scale';
@@ -456,13 +456,6 @@ function DisplayContent() {
             document.body.style.overflow = '';
         };
     }, []);
-
-    useEffect(() => {
-        if (audioRef.current && remoteAudioStream) {
-            audioRef.current.srcObject = remoteAudioStream;
-            audioRef.current.play().catch(e => console.log('Autoplay blocked:', e));
-        }
-    }, [remoteAudioStream]);
 
     const slideData    = displayState?.slides?.[displayState?.currentSlide] ?? null;
     const slideTitle   = typeof slideData === 'string' ? null : slideData?.title;
@@ -615,22 +608,11 @@ function DisplayContent() {
             </div>
 
             {/* ── Live audio indicator ── */}
-            {remoteAudioStream && (
-                <div
-                    className="absolute top-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3 py-1.5 rounded-full status-badge"
-                    style={S.liveAudioBadge}
-                >
-                    <Mic size={11} className="text-emerald-400" />
-                    <span style={S.liveAudioText}>
-                        LIVE AUDIO
-                    </span>
-                    <span className="relative flex h-1.5 w-1.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
-                    </span>
-                </div>
-            )}
-            <audio ref={audioRef} autoPlay />
+            <PresentationAudio
+                presentation={presentation}
+                className="absolute top-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3 py-1.5 rounded-full status-badge text-emerald-400 text-xs font-semibold"
+                style={S.liveAudioBadge}
+            />
 
             {/* ── Main content ── */}
             <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-8">
