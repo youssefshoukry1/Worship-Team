@@ -2,6 +2,8 @@
 
 import LocalFullscreenButton from '../presentation/local/LocalFullscreenButton';
 import BiblePresentationVerse from '../presentation/BiblePresentationVerse';
+import PresentationAnnotationLayer from '../presentation/PresentationAnnotationLayer';
+import PresenterAnnotationTools, { usePresenterAnnotations } from '../presentation/PresenterAnnotationTools';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
@@ -73,6 +75,15 @@ export default function HymnPresentation({ view }) {
     toggleAudio,
     toggleBlackout
   } = view;
+  const annotations = usePresenterAnnotations({
+    hymn: selectedLyricsHymn, slide: dataShowIndex, room: dataShowId,
+    state: view.annotationState, send: view.sendAnnotation,
+  });
+  const desktopPresentation = presentationViewport.width >= 640;
+  const annotationLayer = () => (annotations.mode || annotations.marks.length > 0) && (
+    <PresentationAnnotationLayer key={dataShowIndex} mode={annotations.mode} marks={annotations.marks}
+      target={annotations.target} onCommit={annotations.onCommit} onPreview={annotations.onPreview} />
+  );
   const toggleControls = () => {
     const collapsed = !controlsCollapsed;
     setControlsCollapsed(collapsed);
@@ -91,6 +102,7 @@ export default function HymnPresentation({ view }) {
       <div id="showDataContainer" data-feature="hymn-presentation" className="fixed inset-0 z-10000 bg-app-page flex flex-col" data-lenis-prevent>
         {/* Keep the presentation header focused on dismissing the view. */}
         <div className="flex justify-end px-4 sm:px-6 py-2 shrink-0 z-20">
+          {annotations.enabled && <div className="mr-auto flex items-center sm:hidden"><PresenterAnnotationTools annotations={annotations} /></div>}
           <button
             type="button"
             onClick={() => setShowDataShow(false)}
@@ -128,7 +140,10 @@ export default function HymnPresentation({ view }) {
                           {s.title}
                         </div>
                       )}
-                      {selectedLyricsHymn?.isBible ? <BiblePresentationVerse text={s.text} /> : (
+                      {selectedLyricsHymn?.isBible ? <>
+                        <BiblePresentationVerse text={s.text} />
+                        {!desktopPresentation && annotationLayer()}
+                      </> : (
                       <div className="w-full flex flex-col items-center gap-0 overflow-hidden" dir="rtl">
                         {s.text.split('\n').map((line, idx) => {
                           if (!line.trim()) return <div key={idx} className="h-2" />;
@@ -487,11 +502,12 @@ export default function HymnPresentation({ view }) {
           <div className="flex-1 flex gap-8 p-8 min-h-0 overflow-hidden" dir="rtl">
     
             {/* Preview Panel (Right Side) */}
-            <div className="hidden lg:flex flex-col w-80 xl:w-[450px] shrink-0 h-full">
+            <div className={`${annotations.enabled ? 'hidden sm:flex w-2/5 lg:w-80' : 'hidden lg:flex w-80'} flex-col xl:w-[450px] shrink-0 h-full`}>
               <div className="flex justify-between items-center mb-4 px-1">
                 <span className="text-sm font-semibold text-gray-400">معاينة</span>
                 <span className="text-lg font-bold text-gray-100 tracking-wide">ملخص الشاشة الثانية</span>
               </div>
+              {annotations.enabled && <div className="relative z-20 mb-2 flex" dir="ltr"><PresenterAnnotationTools annotations={annotations} /></div>}
               <div
                 className="flex-1 border border-white/10 rounded-3xl p-8 flex flex-col justify-center items-center text-center relative shadow-[inset_0_0_40px_rgba(0,0,0,0.5)] overflow-hidden transition-all duration-300"
                 style={{
@@ -502,7 +518,10 @@ export default function HymnPresentation({ view }) {
               >
                 <div className="absolute top-0 left-0 w-full h-1 bg-linear-to-r from-transparent via-gray-500/20 to-transparent" />
                 {selectedLyricsHymn?.isBible ? (
-                  <BiblePresentationVerse text={dataShowSlides[dataShowIndex]?.text || 'لا يوجد نص'} />
+                  <>
+                    <BiblePresentationVerse text={dataShowSlides[dataShowIndex]?.text || 'لا يوجد نص'} />
+                    {desktopPresentation && annotationLayer()}
+                  </>
                 ) : (
                   <div className="wrap-break-word whitespace-pre-line text-2xl sm:text-4xl font-extrabold text-white leading-relaxed drop-shadow-[0_5px_15px_rgba(0,0,0,0.8)]">
                     {dataShowSlides[dataShowIndex] ? dataShowSlides[dataShowIndex].text.replace(/\[.*?\]/g, '') : 'لا يوجد نص'}

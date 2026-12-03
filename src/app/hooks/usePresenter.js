@@ -108,7 +108,7 @@ export function usePresentationControls({
     }
   }, [pageActive]);
 
-  const { isConnected, broadcastHymn, broadcastSlide, clearDisplay, toggleAudio, isAudioActive, audioPending, audioError, audioTransport } = usePresentation(
+  const { isConnected, broadcastHymn, broadcastSlide, clearDisplay, toggleAudio, isAudioActive, audioPending, audioError, audioTransport, annotationState, sendAnnotation } = usePresentation(
     pageActive ? dataShowId || null : null,
     'controller'
   );
@@ -310,10 +310,11 @@ export function usePresentationControls({
     };
 
     const handleTouchStart = (e) => {
-      touchStartX = e.changedTouches[0].screenX;
+      touchStartX = e.target.closest?.('[data-annotation-input]') ? null : e.changedTouches[0].screenX;
     };
 
     const handleTouchEnd = (e) => {
+      if (touchStartX === null || e.target.closest?.('[data-annotation-input]')) return;
       touchEndX = e.changedTouches[0].screenX;
       const swipeDistance = touchStartX - touchEndX;
 
@@ -365,9 +366,7 @@ export function usePresentationControls({
   useEffect(() => {
     if (showDataShow && dataShowId && selectedLyricsHymn && isConnected) {
       // dataShowSlides is already memoised above; reuse it directly
-      broadcastHymn(selectedLyricsHymn, dataShowSlides);
-      // No broadcastSlide here — hymn-change resets to slide 0 on the server,
-      // and the separate dataShowIndex effect handles subsequent navigation.
+      broadcastHymn(selectedLyricsHymn, dataShowSlides, dataShowIndex);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showDataShow, dataShowId, selectedLyricsHymn, isConnected, broadcastHymn, showChords]);
@@ -597,6 +596,8 @@ export function usePresentationControls({
   }, [presetSearchQuery, allHymns, showDataShow, queryClient]);
 
   return {
+    annotationState,
+    sendAnnotation,
     broadcastLocalSlide,
     clearDisplay,
     dataShowActiveBg,

@@ -31,6 +31,30 @@ export function usePresentation(dataShowId, role = 'controller') {
     const [remainingSeconds, setRemainingSeconds] = useState(null);
     const [limitModalInfo, setLimitModalInfo] = useState({ show: false, message: '', resetAt: null });
     const [sessionPaused, setSessionPaused] = useState(false);
+    const [annotationState, setAnnotationState] = useState(null);
+    const annotationPreview = useRef(null);
+
+    const subscribeAnnotationPreview = useCallback(listener => {
+        annotationPreview.current = listener;
+        return () => {
+            if (annotationPreview.current === listener) annotationPreview.current = null;
+        };
+    }, []);
+
+    const sendAnnotation = useCallback((target, change, onError) => {
+        const socket = socketRef.current;
+        if (!socket?.connected || !joinedRef.current || !target || role !== 'controller') {
+            onError?.('unavailable');
+            return;
+        }
+        const payload = { room: dataShowId, deck: target.deck, slide: target.slide, revision: target.revision, ...change };
+        if (!onError) {
+            (change.cancel ? socket : socket.volatile).emit('annotations:preview', payload);
+        }
+        else socket.timeout(4000).emit('annotations:commit', payload, (error, reply) => {
+            if (error || !reply?.ok) onError(reply?.code || 'unavailable');
+        });
+    }, [dataShowId, role]);
 
     const closeLimitModal = useCallback(() => {
         setLimitModalInfo({ show: false, message: '', resetAt: null });
@@ -165,7 +189,19 @@ export function usePresentation(dataShowId, role = 'controller') {
 
                 socket.on('disconnect', () => {
                     setIsConnected(false);
+                    setAnnotationState(null);
                     cleanupAudio();
+                });
+                socket.on('annotations:snapshot', setAnnotationState);
+                socket.on('annotations:preview', preview => annotationPreview.current?.(preview));
+                socket.on('annotations:delta', delta => {
+                    setAnnotationState(current => {
+                        if (!current || current.deck !== delta.deck || current.slide !== delta.slide ||
+                            current.revision + 1 !== delta.revision) return current;
+                        const marks = delta.action === 'add' ? [...current.marks, delta.mark] :
+                            delta.action === 'undo' ? current.marks.slice(0, -1) : [];
+                        return { ...current, revision: delta.revision, marks };
+                    });
                 });
                 socket.on('session-paused', () => setSessionPaused(true));
 
@@ -239,6 +275,7 @@ export function usePresentation(dataShowId, role = 'controller') {
             socketRef.current = null;
             setIsConnected(false);
             setSessionPaused(false);
+            setAnnotationState(null);
         };
     }, [dataShowId, role, cleanupAudio, retryRemoteAudio, stopSfu]);
 
@@ -296,13 +333,14 @@ export function usePresentation(dataShowId, role = 'controller') {
         }
     }, [dataShowId, role, stopHostAudio]);
 
-    const broadcastHymn = useCallback((hymn, slides) => {
+    const broadcastHymn = useCallback((hymn, slides, slideIndex) => {
         if (!socketRef.current || !dataShowId) return;
         socketRef.current.emit('hymn-change', {
             dataShowId,
             hymnId: hymn._id,
             hymnTitle: hymn.title,
             slides,
+            slideIndex,
         });
     }, [dataShowId]);
 
@@ -327,6 +365,9 @@ export function usePresentation(dataShowId, role = 'controller') {
         broadcastSlide,
         clearDisplay,
         displayState,
+        annotationState,
+        sendAnnotation,
+        subscribeAnnotationPreview,
         toggleAudio,
         isAudioActive,
         remoteAudioStream,

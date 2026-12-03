@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import Image from 'next/image';
 import { usePresentation } from '../../hooks/usePresentation';
 import PresentationAudio from '../PresentationAudio';
 import BiblePresentationVerse from '../BiblePresentationVerse';
+import PresentationAnnotationLayer from '../PresentationAnnotationLayer';
 import { readBiblePresentationReference } from '../biblePresentationDetails';
 import { useLanguage } from '../../context/LanguageContext';
 import { useSearchParams } from 'next/navigation';
@@ -181,6 +182,8 @@ const presentationTextSize = scale =>
 const presentationLineGap = scale => `clamp(14px, ${2.2 * scale}vw, ${36 * scale}px)`;
 
 function WaitingState({ dataShowId, fontScale }) {
+    const isPresent = useIsPresent();
+
     return (
         <motion.div
             key="waiting"
@@ -191,7 +194,7 @@ function WaitingState({ dataShowId, fontScale }) {
             className="flex w-full max-w-5xl flex-col items-center text-center"
             style={{ gap: presentationLineGap(fontScale) }}
         >
-            <Image src="/animations/wasla-splash-blink.svg" width={108} height={78} alt="" unoptimized />
+            <Image src="/animations/wasla-splash-blink.svg" width={108} height={78} alt="" className={isPresent ? undefined : 'invisible'} unoptimized />
 
             <div>
                 <p style={{ ...S.waitingLabel, ...presentationTextSpacing, fontSize: presentationTextSize(fontScale) }}>
@@ -360,14 +363,18 @@ function DisplayContent() {
     const hymnTitle    = displayState?.currentHymnTitle ?? null;
     const headerTitle  = isBibleVerse ? readBiblePresentationReference(hymnTitle, slideData) : hymnTitle;
     const currentSlide = displayState?.currentSlide ?? 0;
+    const annotationTarget = presentation.annotationState;
+    const annotatedSlide = isBibleVerse && annotationTarget?.hymnId === displayState.currentHymnId &&
+        annotationTarget.slide === currentSlide ? annotationTarget : null;
     const isCleared    = displayState?.type === 'clear' || (!displayState?.currentHymnId && displayState?.type !== 'sync');
+    const isWaiting    = !sessionPaused && isConnected && (isCleared || !slideData);
 
     return (
         <div className="display-root grain-layer fixed inset-0 select-none overflow-hidden" style={S.rootFont}>
             <GrainBackground />
 
             {/* ── Chrome ── */}
-            <DisplayHeader title={headerTitle} />
+            {!isWaiting && <DisplayHeader title={headerTitle} />}
             <CloseButton />
 
             {/* ── Font Size Controls ── */}
@@ -517,7 +524,7 @@ function DisplayContent() {
                         <p key="session-paused" role="status" className="max-w-md text-center text-white/80">{t('liveSessionsPaused')}</p>
                     ) : !isConnected ? (
                         <ConnectingState />
-                    ) : isCleared || !slideData ? (
+                    ) : isWaiting ? (
                         <WaitingState dataShowId={dataShowId} fontScale={fontScale} />
                     ) : (
                         <motion.div
@@ -526,7 +533,7 @@ function DisplayContent() {
                             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                             exit={{ opacity: 0, y: -20, filter: 'blur(10px)' }}
                             transition={{ duration: 0.3, ease: 'easeOut' }}
-                            className="w-full flex flex-col items-center justify-center pb-[calc(4em_+_1px)] text-center"
+                            className={`relative w-full flex flex-col items-center justify-center pb-[calc(4em_+_1px)] text-center ${isBibleVerse ? 'h-full' : ''}`}
                         >
                             {/* ── Lyrics / Bible Container ── */}
                             <div className="presentation-wrapper w-full max-w-5xl">
@@ -543,6 +550,9 @@ function DisplayContent() {
                                     />
                                 )}
                             </div>
+                            {annotatedSlide && <PresentationAnnotationLayer key={annotatedSlide.deck}
+                                marks={annotatedSlide.marks} target={annotatedSlide} layoutKey={fontScale}
+                                subscribe={presentation.subscribeAnnotationPreview} />}
                         </motion.div>
                     )}
                 </AnimatePresence>
