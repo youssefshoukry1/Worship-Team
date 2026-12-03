@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import Image from 'next/image';
 import { usePresentation } from '../../hooks/usePresentation';
@@ -164,9 +164,10 @@ function CloseButton() {
     );
 }
 
-function DisplayHeader({ title }) {
+function DisplayHeader({ title, reserveSpace }) {
     return (
-        <header dir="ltr" className="display-ignore absolute inset-x-5 top-3 z-20 flex items-center justify-between gap-4">
+        <header data-room-display-header dir="ltr" className={`display-ignore z-20 flex items-center justify-between gap-4 ${reserveSpace
+            ? 'relative mx-5 mt-3 shrink-0' : 'absolute inset-x-5 top-3'}`}>
             <Image src="/wasla0.svg" width={80} height={80} alt="Wasla" className="h-auto w-20 shrink-0 sm:w-24 md:w-28" unoptimized />
             {title && (
                 <p className="font-sans min-w-0 truncate text-right text-sm font-medium" dir="auto" title={title} style={S.hymnLabel}>{title}</p>
@@ -318,19 +319,6 @@ function DisplayContent() {
     });
     const [controlsOpen, setControlsOpen] = useState(false);
 
-    const changeScale = useCallback((delta) => {
-        setFontScale(prev => {
-            const next = Math.min(Math.max(parseFloat((prev + delta).toFixed(1)), SCALE_MIN), SCALE_MAX);
-            localStorage.setItem(SCALE_KEY, String(next));
-            return next;
-        });
-    }, []);
-
-    const resetScale = useCallback(() => {
-        setFontScale(1);
-        localStorage.removeItem(SCALE_KEY);
-    }, []);
-
     // Hide layout navbar on mount, restore on unmount
     useEffect(() => {
         const selectors = ['nav', 'header', '[class*="navbar"]', '[class*="Navbar"]', '[class*="header"]', '[class*="Header"]'];
@@ -365,15 +353,27 @@ function DisplayContent() {
     const annotationTarget = presentation.annotationState;
     const annotatedSlide = isBibleVerse && annotationTarget?.hymnId === displayState.currentHymnId &&
         annotationTarget.slide === currentSlide ? annotationTarget : null;
+    const showReset = fontScale !== 1;
     const isCleared    = displayState?.type === 'clear' || (!displayState?.currentHymnId && displayState?.type !== 'sync');
     const isWaiting    = !sessionPaused && isConnected && (isCleared || !slideData);
 
+    function changeScale(delta) {
+        const next = Math.min(Math.max(Number((fontScale + delta).toFixed(1)), SCALE_MIN), SCALE_MAX);
+        setFontScale(next);
+        localStorage.setItem(SCALE_KEY, String(next));
+    }
+
+    function resetScale() {
+        setFontScale(1);
+        localStorage.removeItem(SCALE_KEY);
+    }
+
     return (
-        <div className="display-root grain-layer fixed inset-0 select-none overflow-hidden" style={S.rootFont}>
+        <div className={`display-root grain-layer fixed inset-0 select-none overflow-hidden ${isBibleVerse ? 'flex flex-col' : ''}`} style={S.rootFont}>
             <GrainBackground />
 
             {/* ── Chrome ── */}
-            {!isWaiting && <DisplayHeader title={headerTitle} />}
+            {!isWaiting && <DisplayHeader title={headerTitle} reserveSpace={isBibleVerse} />}
             <CloseButton />
 
             {/* ── Font Size Controls ── */}
@@ -420,7 +420,7 @@ function DisplayContent() {
                             <span style={{
                                 fontFamily: 'monospace',
                                 fontSize: '11px',
-                                color: fontScale !== 1 ? '#8ce0e4' : 'rgba(255,255,255,0.35)',
+                                color: showReset ? '#8ce0e4' : 'rgba(255,255,255,0.35)',
                                 letterSpacing: '0.05em',
                                 minWidth: '34px',
                                 textAlign: 'center',
@@ -448,7 +448,7 @@ function DisplayContent() {
                             </button>
 
                             {/* Reset — only shows when not at 100% */}
-                            {fontScale !== 1 && (
+                            {showReset && (
                                 <button
                                     onClick={resetScale}
                                     title="Reset to 100%"
@@ -495,15 +495,15 @@ function DisplayContent() {
                             style={{
                                 width: 36, height: 36, borderRadius: '50%',
                                 background: 'rgba(10,15,30,0.65)',
-                                border: `1px solid ${fontScale !== 1 ? 'rgba(47,196,201,0.4)' : 'rgba(255,255,255,0.08)'}`,
+                                border: `1px solid ${showReset ? 'rgba(47,196,201,0.4)' : 'rgba(255,255,255,0.08)'}`,
                                 backdropFilter: 'blur(10px)',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                                 cursor: 'pointer',
-                                boxShadow: fontScale !== 1 ? '0 0 10px rgba(47,196,201,0.15)' : 'none',
+                                boxShadow: showReset ? '0 0 10px rgba(47,196,201,0.15)' : 'none',
                                 transition: 'border-color 0.3s, box-shadow 0.3s',
                             }}
                         >
-                            <ZoomIn size={15} style={{ color: fontScale !== 1 ? '#8ce0e4' : 'rgba(255,255,255,0.4)' }} />
+                            <ZoomIn size={15} style={{ color: showReset ? '#8ce0e4' : 'rgba(255,255,255,0.4)' }} />
                         </motion.button>
                     )}
                 </AnimatePresence>
@@ -517,7 +517,8 @@ function DisplayContent() {
             />
 
             {/* ── Main content ── */}
-            <div className={`relative z-10 w-full h-full flex flex-col items-center justify-center py-8 ${isBibleVerse ? 'px-6 sm:px-8' : 'px-8'}`}>
+            <div className={`relative z-10 flex w-full flex-col items-center justify-center ${isBibleVerse
+                ? 'min-h-0 flex-1 overflow-hidden px-2 pt-2 pb-[4.5rem]' : 'h-full px-8 py-8'}`}>
                 <AnimatePresence mode="wait">
                     {sessionPaused ? (
                         <p key="session-paused" role="status" className="max-w-md text-center text-white/80">{t('liveSessionsPaused')}</p>
@@ -532,12 +533,12 @@ function DisplayContent() {
                             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                             exit={{ opacity: 0, y: -20, filter: 'blur(10px)' }}
                             transition={{ duration: 0.3, ease: 'easeOut' }}
-                            className={`relative w-full flex flex-col items-center justify-center pb-[calc(4em_+_1px)] text-center ${isBibleVerse ? 'h-full' : ''}`}
+                            className={`relative w-full flex flex-col items-center justify-center text-center ${isBibleVerse ? 'h-full' : 'pb-[calc(4em_+_1px)]'}`}
                         >
                             {/* ── Lyrics / Bible Container ── */}
                             <div className={`presentation-wrapper w-full ${isBibleVerse ? 'flex min-h-0 flex-1 flex-col' : 'max-w-5xl'}`}>
                                 {isBibleVerse ? (
-                                    <BiblePresentationVerse text={slideData.text} zoom={fontScale} target={annotatedSlide} annotations={annotatedSlide && {
+                                    <BiblePresentationVerse text={slideData.text} zoom={fontScale} insetX={16} insetY={8} target={annotatedSlide} annotations={annotatedSlide && {
                                         marks: annotatedSlide.marks, target: annotatedSlide,
                                         subscribe: presentation.subscribeAnnotationPreview,
                                     }} />

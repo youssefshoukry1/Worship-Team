@@ -1,8 +1,36 @@
-export const MAX_INK_MARGIN = 16000;
+export const PEN_MARGIN = 1000;
 
-export function penPoint(x, y, { width, height }) {
-    const quantize = value => Math.max(-MAX_INK_MARGIN, Math.min(1000 + MAX_INK_MARGIN, Math.round(value * 1000)));
-    return [quantize(x / width), quantize(y / height)];
+// Preserve the verse's 0–1000 coordinates and map each margin to the available space.
+function encodeAxis(value, start, size, extent) {
+    const end = start + size;
+    if (value < start) return -Math.round(Math.min(1, (start - value) / start) * PEN_MARGIN);
+    if (value > end) return 1000 + Math.round(Math.min(1, (value - end) / (extent - end)) * PEN_MARGIN);
+    return Math.round((value - start) / size * 1000);
+}
+
+function decodeAxis(value, start, size, extent) {
+    if (value < 0) return start * (1 + value / PEN_MARGIN);
+    if (value > 1000) return start + size + (extent - start - size) * ((value - 1000) / PEN_MARGIN);
+    return start + size * value / 1000;
+}
+
+export function penPoint(x, y, { slide, width, height }) {
+    return [encodeAxis(x, slide.x, slide.w, width), encodeAxis(y, slide.y, slide.h, height)];
+}
+
+export function clipPenPoint(x, y, points, layout, clip) {
+    const boundaryX = x < clip.left ? clip.left : x > clip.right ? clip.right : null;
+    const boundaryY = y < clip.top ? clip.top : y > clip.bottom ? clip.bottom : null;
+    if (boundaryX === null && boundaryY === null) return null;
+    const { slide, width, height } = layout;
+    const fromX = decodeAxis(points.at(-2), slide.x, slide.w, width);
+    const fromY = decodeAxis(points.at(-1), slide.y, slide.h, height);
+    const dx = x - fromX;
+    const dy = y - fromY;
+    const fraction = Math.min(boundaryX === null || !dx ? 1 : (boundaryX - fromX) / dx,
+        boundaryY === null || !dy ? 1 : (boundaryY - fromY) / dy);
+    const length = Math.max(0, Math.min(1, fraction));
+    return [fromX + dx * length, fromY + dy * length];
 }
 
 function isRightToLeft(token, defaultDirection) {
@@ -190,18 +218,22 @@ export function simplifyStroke(points) {
     }).flat();
 }
 
-export function drawMark(ctx, mark, { words, width, height, accent }) {
+export function drawMark(ctx, mark, { words, width, height, slide, scaleX, scaleY, accent }) {
     if (mark.kind === 'highlight') {
+        ctx.save();
+        ctx.translate(slide.x, slide.y);
+        ctx.scale(scaleX, scaleY);
         drawHighlight(ctx, mark, words, accent);
+        ctx.restore();
         return;
     }
     const points = mark.points;
     if (!points?.length) return;
-    const x = index => points[index] * width / 1000;
-    const y = index => points[index + 1] * height / 1000;
+    const x = index => decodeAxis(points[index], slide.x, slide.w, width);
+    const y = index => decodeAxis(points[index + 1], slide.y, slide.h, height);
     ctx.strokeStyle = '#67e8f9';
     ctx.fillStyle = ctx.strokeStyle;
-    ctx.lineWidth = Math.max(2, width * .006);
+    ctx.lineWidth = slide.w * .006;
     ctx.lineCap = ctx.lineJoin = 'round';
     ctx.beginPath();
     if (points.length === 2) {

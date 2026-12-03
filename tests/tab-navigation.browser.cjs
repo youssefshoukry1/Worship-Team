@@ -401,7 +401,7 @@ test('Bible presentation stays on the Bible page while opening and closing chapt
           await presenter.getByRole('button', { name: 'Hide slide controls', exact: true }).click();
           assert.equal(await presenter.locator('#presentation-mobile-controls').isVisible(), false);
           const after = await page.locator('#mobileSlideArea').boundingBox();
-          assert.ok(after.height > before.height + 100, 'Collapsing the bottom controls gives the verse more screen space');
+          assert.deepEqual(after, before, 'Bible slide controls overlay the slide without resizing it');
           assert.equal(await page.evaluate(() => localStorage.getItem('taspe7_presentation_controls_collapsed')), 'true');
         }
         assert.equal(page.url(), base + '/bible_form/', 'Opening presentation does not leave the Bible route');

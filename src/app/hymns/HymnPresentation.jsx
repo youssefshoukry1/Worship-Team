@@ -5,7 +5,7 @@ import BiblePresentationVerse from '../presentation/BiblePresentationVerse';
 import PresenterAnnotationTools, { usePresenterAnnotations } from '../presentation/PresenterAnnotationTools';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { PlusCircle, X, Search, Eye, EyeOff, Tv2, Mic, MicOff, ChevronDown, Loader2, Moon, RotateCcw, ZoomOut, ZoomIn } from 'lucide-react';
 import { buildHymnPresentationSlides } from '../utils/hymnSlides';
 
@@ -13,6 +13,7 @@ import { PRESENTATION_CONTROLS_COLLAPSED_KEY, readPresentationControlsCollapsed 
 
 export default function HymnPresentation({ view }) {
   const [controlsCollapsed, setControlsCollapsed] = useState(readPresentationControlsCollapsed);
+  const mobileControls = useRef(null);
   const {
     bibleModalBook,
     bibleModalBooks,
@@ -82,7 +83,6 @@ export default function HymnPresentation({ view }) {
   const slideAnnotations = (annotations.mode || annotations.marks.length > 0) ? {
     mode: annotations.mode, marks: annotations.marks, target: annotations.target,
     onCommit: annotations.onCommit, onPreview: annotations.onPreview,
-    onInkMargin: annotations.target ? inkMargin => view.sendAnnotationLayout(annotations.target, { inkMargin }) : undefined,
   } : null;
   const toggleControls = () => {
     const collapsed = !controlsCollapsed;
@@ -115,7 +115,7 @@ export default function HymnPresentation({ view }) {
         </div>
 
         {/* ══ MOBILE VIEW ══ */}
-        <div className="flex-1 flex flex-col sm:hidden min-h-0">
+        <div className="relative isolate flex-1 flex flex-col sm:hidden min-h-0">
           <div id="mobileSlideArea" className="flex-1 flex flex-col min-h-0 relative">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
@@ -141,8 +141,12 @@ export default function HymnPresentation({ view }) {
                         </div>
                       )}
                       {selectedLyricsHymn?.isBible ? (
-                        <BiblePresentationVerse text={s.text} zoom={dataShowFontScale} target={annotations.target} onLayout={view.sendAnnotationLayout}
-                          insetX={24} insetY={16} annotations={desktopPresentation ? null : slideAnnotations} />
+                        <div className="absolute inset-x-0 top-12 bottom-14 flex">
+                          <BiblePresentationVerse text={s.text} zoom={dataShowFontScale} target={annotations.target} onLayout={view.sendAnnotationLayout}
+                            insetX={24} insetY={8} annotations={!desktopPresentation && slideAnnotations ? {
+                              ...slideAnnotations, bottomBoundary: controlsCollapsed ? null : mobileControls,
+                            } : null} />
+                        </div>
                       ) : (
                       <div className="w-full flex flex-col items-center gap-0 overflow-hidden" dir="rtl">
                         {s.text.split('\n').map((line, idx) => {
@@ -192,7 +196,7 @@ export default function HymnPresentation({ view }) {
             </AnimatePresence>
           </div>
     
-          <div className="relative shrink-0">
+          <div className={annotations.enabled ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30' : 'relative shrink-0'}>
             <button
               type="button"
               onClick={toggleControls}
@@ -200,17 +204,17 @@ export default function HymnPresentation({ view }) {
               aria-controls="presentation-mobile-controls"
               aria-label={controlsCollapsed ? 'Show slide controls' : 'Hide slide controls'}
               title={controlsCollapsed ? 'Show slide controls' : 'Hide slide controls'}
-              className="absolute right-4 bottom-full mb-3 z-20 flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition-colors hover:bg-white/5 hover:text-white/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+              className="pointer-events-auto absolute right-4 bottom-full mb-3 z-20 flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition-colors hover:bg-white/5 hover:text-white/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
             >
               <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${controlsCollapsed ? 'rotate-180' : ''}`} />
             </button>
-            <div id="presentation-mobile-controls" hidden={controlsCollapsed}>
+            <div ref={mobileControls} id="presentation-mobile-controls" hidden={controlsCollapsed}>
               {/* Dot nav + arrow buttons */}
               <div className="flex items-center justify-center gap-5 py-2.5 shrink-0">
                 <button
                   onClick={() => { if (dataShowIndex < dataShowSlides.length - 1) { const ni = dataShowIndex + 1; setDataShowIndex(ni); broadcastLocalSlide(dataShowSlides, ni, selectedLyricsHymn?.title); } }}
                   disabled={dataShowIndex === dataShowSlides.length - 1}
-                  className="p-2 rounded-full bg-white/5 border border-white/10 text-white/50 disabled:opacity-20 transition-all active:scale-90"
+                  className="pointer-events-auto p-2 rounded-full bg-white/5 border border-white/10 text-white/50 disabled:opacity-20 transition-all active:scale-90"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
                 </button>
@@ -219,21 +223,21 @@ export default function HymnPresentation({ view }) {
                     <button
                       key={i}
                       onClick={() => { setDataShowIndex(i); broadcastLocalSlide(dataShowSlides, i, selectedLyricsHymn?.title); }}
-                      className={`flex-none rounded-full transition-all duration-200 ${i === dataShowIndex ? 'w-5 h-2 bg-sky-400' : 'w-2 h-2 bg-white/20 hover:bg-white/40'}`}
+                      className={`pointer-events-auto flex-none rounded-full transition-all duration-200 ${i === dataShowIndex ? 'w-5 h-2 bg-sky-400' : 'w-2 h-2 bg-white/20 hover:bg-white/40'}`}
                     />
                   ))}
                 </div>
                 <button
                   onClick={() => { if (dataShowIndex > 0) { const ni = dataShowIndex - 1; setDataShowIndex(ni); broadcastLocalSlide(dataShowSlides, ni, selectedLyricsHymn?.title); } }}
                   disabled={dataShowIndex === 0}
-                  className="p-2 rounded-full bg-white/5 border border-white/10 text-white/50 disabled:opacity-20 transition-all active:scale-90"
+                  className="pointer-events-auto p-2 rounded-full bg-white/5 border border-white/10 text-white/50 disabled:opacity-20 transition-all active:scale-90"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
                 </button>
               </div>
 
               {/* Bottom thumbnail strip */}
-              <div className="shrink-0 bg-app-page py-3 px-3">
+              <div className={`shrink-0 py-3 px-3 ${annotations.enabled ? '' : 'bg-app-page'}`}>
                 <div ref={thumbContainerRef} className="flex gap-2.5 overflow-x-auto pb-1" dir="rtl" style={{ scrollbarWidth: 'none' }}>
                   {dataShowSlides.map((slide, i) => {
                     const isActive = dataShowIndex === i;
@@ -243,7 +247,7 @@ export default function HymnPresentation({ view }) {
                         key={i}
                         aria-current={isActive ? 'true' : undefined}
                         onClick={() => { setDataShowIndex(i); broadcastLocalSlide(dataShowSlides, i, selectedLyricsHymn?.title); }}
-                        className={`flex-none flex flex-col w-24 h-20 p-2 rounded-xl text-right transition-colors duration-150 overflow-hidden
+                        className={`pointer-events-auto flex-none flex flex-col w-24 h-20 p-2 rounded-xl text-right transition-colors duration-150 overflow-hidden
                           focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-400
                           ${isActive
                             ? 'bg-sky-500/15 text-slate-100'

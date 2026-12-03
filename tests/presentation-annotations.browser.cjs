@@ -103,28 +103,61 @@ for (const engine of ['chromium', 'webkit']) {
     });
 }
 
-test('pen reaches the blank slide margins and leaves the mobile controls usable', async t => {
+test('mobile drawing stops at the arrow row while slide controls are open', async t => {
     const { page, surface } = await reader(t, 'chromium', { passage });
     await surface.getByTitle('Data Show', { exact: true }).click();
     await page.getByRole('button', { name: 'Annotation tools', exact: true }).click();
     const pen = page.getByRole('button', { name: 'Draw', exact: true });
     await pen.click();
     const host = page.locator('#mobileSlideArea');
-    const stage = await host.locator('[data-bible-presentation-slide]').boundingBox();
-    const surfaceBounds = await host.locator('[data-annotation-input]').boundingBox();
-    assert.ok(surfaceBounds.y < stage.y && surfaceBounds.x < stage.x);
+    const slide = host.locator('[data-bible-presentation-slide]');
+    const stage = await slide.boundingBox();
+    const viewport = await host.locator('[data-presentation-viewport]').boundingBox();
+    const input = host.locator('[data-annotation-input]');
+    const surfaceBounds = await input.boundingBox();
+    assert.deepEqual(surfaceBounds, viewport);
+    assert.ok(surfaceBounds.y + 20 < stage.y && surfaceBounds.y + surfaceBounds.height - 20 > stage.y + stage.height);
     const committed = canvas(page, '#mobileSlideArea canvas:first-of-type');
+    await page.mouse.move(stage.x + stage.width / 2, surfaceBounds.y - 12);
+    await page.mouse.down();
+    await page.mouse.move(stage.x + stage.width / 2, stage.y + 20, { steps: 8 });
+    await page.mouse.up();
+    await painted(committed, false);
+    assert.equal(await page.getByRole('button', { name: 'Undo annotation' }).isDisabled(), true);
 
-    for (const y of [surfaceBounds.y + 12, surfaceBounds.y + surfaceBounds.height - 12]) {
-        await page.mouse.move(surfaceBounds.x + 8, y);
-        await page.mouse.down();
-        await page.mouse.move(surfaceBounds.x + 76, y, { steps: 8 });
-        await page.mouse.up();
-        await expectPenPixel(committed, { x: surfaceBounds.x + 40, y });
-    }
-    await host.getByText(arabic, { exact: true }).waitFor();
+    const x = surfaceBounds.x + 5;
+    const bottom = surfaceBounds.y + surfaceBounds.height;
+    const controls = page.locator('#presentation-mobile-controls');
+    const arrowRow = (await controls.boundingBox()).y;
+    const hitsInk = y => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-annotation-input'), { x, y });
+    assert.equal(await hitsInk(arrowRow - 2), true);
+    assert.equal(await hitsInk(arrowRow + 2), false);
+    await page.mouse.move(x, arrowRow - 16);
+    await page.mouse.down();
+    await page.mouse.move(x, arrowRow + 16, { steps: 8 });
+    await page.mouse.up();
+    await expectPenPixel(committed, { x, y: arrowRow - 2 });
+    assert.equal(await committed.page().locator(committed.selector).evaluate((element, y) => {
+        const bounds = element.getBoundingClientRect();
+        const row = Math.floor((y - bounds.y) * element.height / bounds.height);
+        const pixels = element.getContext('2d').getImageData(0, row, element.width, 1).data;
+        return pixels.some((value, index) => index % 4 === 3 && value > 0);
+    }, arrowRow + 4), false);
     await page.getByRole('button', { name: 'Hide slide controls' }).click();
+    assert.deepEqual(await input.boundingBox(), surfaceBounds);
+    assert.deepEqual(await slide.boundingBox(), stage);
+    assert.equal(await hitsInk(bottom - 4), true);
+    const stroke = { x, y: bottom - 16 };
+    await page.mouse.move(x, bottom - 32);
+    await page.mouse.down();
+    await page.mouse.move(x, bottom - 4, { steps: 8 });
+    await page.mouse.up();
+    await expectPenPixel(committed, stroke);
     await page.getByRole('button', { name: 'Show slide controls' }).click();
+    assert.deepEqual(await input.boundingBox(), surfaceBounds);
+    assert.deepEqual(await slide.boundingBox(), stage);
+    assert.equal(await hitsInk(stroke.y), false);
+    await expectPenPixel(committed, stroke);
     assert.equal(await pen.getAttribute('aria-pressed'), 'true');
     await page.locator('#presentation-mobile-controls button').first().click();
     await host.getByText('The next verse.', { exact: true }).waitFor();
@@ -193,7 +226,10 @@ async function mockJoinedRoom(viewer, text, snapshot) {
             if (typeof message !== 'string') return;
             if (message.startsWith('40')) socket.send('40{"sid":"viewer"}');
             if (message.includes('join-session')) {
-                push('display-update', { type: 'sync', currentHymnId: snapshot.hymnId, currentSlide: 0, slides: [{ type: 'verse', text }] });
+                push('display-update', {
+                    type: 'sync', currentHymnId: snapshot.hymnId, currentSlide: 0,
+                    slides: [{ type: 'verse', text, bibleReference: 'المزامير 119:1' }],
+                });
                 push('annotations:snapshot', snapshot);
             }
         });
@@ -249,9 +285,11 @@ test('a live pen circle stays around the same Arabic word across screen sizes an
             push('annotations:snapshot', { ...target, revision: serverRevision, marks: [] });
         }
         if (event === 'annotations:layout') {
-            if (data.layout) target.layout = data.layout;
-            if (data.inkMargin) target.inkMargin = data.inkMargin;
-            push('annotations:layout', { deck: target.deck, slide: target.slide, layout: data.layout, inkMargin: data.inkMargin });
+            sent.push({ event, data });
+            const { layout, inkMargin } = data;
+            if (layout) target.layout = layout;
+            if (inkMargin) target.inkMargin = inkMargin;
+            push('annotations:layout', { deck: target.deck, slide: target.slide, layout, inkMargin });
             return;
         }
         if (!event.startsWith('annotations:')) return;
@@ -329,25 +367,25 @@ test('a live pen circle stays around the same Arabic word across screen sizes an
 
     const presenterCanvas = canvas(page, '#mobileSlideArea canvas:first-of-type');
     await expectPenPixel(presenterCanvas, { x: word.x + radiusX, y: word.y });
-    const presenterSurface = await page.locator('#mobileSlideArea [data-annotation-input]').boundingBox();
+    await page.getByRole('button', { name: 'Hide slide controls' }).click();
     const presenterSlide = await page.locator('#mobileSlideArea [data-bible-presentation-slide]').boundingBox();
-    const x = (presenterSurface.x + presenterSlide.x) / 2;
-    const y = (presenterSurface.y + presenterSlide.y) / 2;
-    const marginArrived = new Promise(resolve => { finishPen = resolve; });
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 68, y, { steps: 8 });
-    await page.mouse.up();
-    await marginArrived;
-    await expectPenPixel(presenterCanvas, { x: x + 32, y });
-    const marginPen = sent.findLast(packet => packet.event === 'annotations:commit').data;
-    assert.ok(marginPen.points[0] < 0 && marginPen.points[1] < 0, JSON.stringify({
-        points: marginPen.points,
-        inkMargin: target.inkMargin,
-        presenterSurface,
-        slide: presenterSlide,
-    }));
-    assert.ok(target.inkMargin[0] > 0 && target.inkMargin[1] > 0);
+    const presenterInk = await page.locator('#mobileSlideArea [data-annotation-input]').boundingBox();
+    const x = presenterSlide.x + presenterSlide.width / 4;
+    const edges = [];
+    for (const [y, direction, end] of [[presenterInk.y, -1, -1000], [presenterInk.y + presenterInk.height, 1, 2000]]) {
+        const edgeArrived = new Promise(resolve => { finishPen = resolve; });
+        await page.mouse.move(x, y - direction * 10);
+        await page.mouse.down();
+        await page.mouse.move(x, y + direction * 12, { steps: 8 });
+        await edgeArrived;
+        await page.mouse.move(x + 25, y - direction * 10);
+        await page.mouse.up();
+        await expectPenPixel(presenterCanvas, { x, y: y - direction * 4 });
+        const edge = sent.findLast(packet => packet.event === 'annotations:commit');
+        assert.equal(edge.data.points.at(-1), end);
+        assert.ok(sent.slice(0, sent.indexOf(edge)).some(packet => packet.event === 'annotations:layout' && packet.data.inkMargin?.[1] === 1000));
+        edges.push(edge.data);
+    }
 
     const viewer = await page.context().newPage();
     await viewer.setViewportSize({ width: 1080, height: 640 });
@@ -356,12 +394,30 @@ test('a live pen circle stays around the same Arabic word across screen sizes an
     const committed = canvas(viewer, '.display-root canvas:first-of-type');
     await painted(committed);
     await viewer.evaluate(() => document.fonts.ready.then(() => {}));
+    const viewport = viewer.locator('[data-presentation-viewport]');
+    const header = viewer.locator('[data-room-display-header]');
+    await header.getByText('المزامير 119:1', { exact: true }).waitFor();
+    await header.getByRole('img', { name: 'Wasla' }).waitFor();
+    const expectInkBetweenControls = async (zoomTitle = 'Zoom') => {
+        await viewer.waitForFunction(title => {
+            const bounds = selector => document.querySelector(selector)?.getBoundingClientRect();
+            const view = bounds('[data-presentation-viewport]');
+            const chrome = bounds('[data-room-display-header]');
+            const close = bounds('button[title="Close display"]');
+            const zoom = bounds(`button[title="${title}"]`);
+            if (!view || !chrome || !close || !zoom) return false;
+            const footer = Math.min(close.top, zoom.top);
+            return view.top >= chrome.bottom - 1 && view.top <= chrome.bottom + 10 &&
+                view.bottom <= footer + 1 && footer - view.bottom <= 12;
+        }, zoomTitle);
+        assert.equal(await viewport.evaluate(element => getComputedStyle(element).overflowY), 'auto');
+    };
     const checkCircle = (displayWord = joinedWord) => displayWord.evaluate(element => {
         const range = document.createRange();
         range.selectNodeContents(element);
         const word = range.getBoundingClientRect();
         const sharedBox = element.parentElement.getBoundingClientRect();
-        const canvas = element.closest('[data-bible-presentation-slide]').parentElement.querySelector('canvas');
+        const canvas = element.closest('[data-presentation-viewport]').querySelector('canvas');
         const bounds = canvas.getBoundingClientRect();
         const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
         let left = canvas.width, right = -1, top = canvas.height, bottom = -1;
@@ -388,10 +444,11 @@ test('a live pen circle stays around the same Arabic word across screen sizes an
     });
     const wide = await checkCircle();
     assert.ok(wide.enclosesWord && wide.dx < .005 && wide.dy < .005, JSON.stringify(wide));
+    await expectInkBetweenControls();
 
     await viewer.setViewportSize({ width: 320, height: 700 });
     const stage = viewer.locator('[data-bible-presentation-slide]');
-    await viewer.waitForFunction(() => document.querySelector('[data-presentation-ink]')?.getBoundingClientRect().width < 320);
+    await viewer.waitForFunction(() => document.querySelector('[data-bible-presentation-slide]')?.getBoundingClientRect().width < 320);
     const narrowStageWidth = (await stage.boundingBox()).width;
     const narrow = await checkCircle();
     assert.ok(narrow.enclosesWord && narrow.dx < .005 && narrow.dy < .005, JSON.stringify(narrow));
@@ -402,16 +459,33 @@ test('a live pen circle stays around the same Arabic word across screen sizes an
     const zoomed = await checkCircle();
     assert.ok((await stage.boundingBox()).width >= narrowStageWidth * 1.19);
     assert.ok(zoomed.enclosesWord && zoomed.dx < .005 && zoomed.dy < .005, JSON.stringify(zoomed));
+    await expectInkBetweenControls('Zoom in');
     await viewer.getByTitle('Reset to 100%', { exact: true }).click();
     await viewer.waitForFunction(width =>
         Math.abs(document.querySelector('[data-bible-presentation-slide]')?.getBoundingClientRect().width - width) < .6, narrowStageWidth);
-    pushViewer('annotations:delta', { ...target, revision: serverRevision + 1, action: 'add', mark: marginPen });
-    const joinedStage = await stage.boundingBox();
-    const middle = Math.floor(marginPen.points.length / 4) * 2;
-    await expectPenPixel(committed, {
-        x: joinedStage.x + marginPen.points[middle] * joinedStage.width / 1000,
-        y: joinedStage.y + marginPen.points[middle + 1] * joinedStage.height / 1000,
-    });
+
+    // Existing margin metadata from older presenters must not resize the shared slide.
+    await viewer.setViewportSize({ width: 430, height: 920 });
+    await viewer.waitForFunction(() => document.querySelector('[data-presentation-ink]')?.clientHeight > 700 &&
+        document.querySelector('[data-bible-presentation-slide]')?.getBoundingClientRect().width > 350);
+    const before = await stage.boundingBox();
+    const drawing = await viewer.locator('[data-presentation-ink]').boundingBox();
+    assert.deepEqual(drawing, await viewport.boundingBox());
+    assert.ok(drawing.height > before.height * 2);
+    const scrollSize = () => viewport.evaluate(element => ({ width: element.scrollWidth, height: element.scrollHeight }));
+    const initialSize = await scrollSize();
+    pushViewer('annotations:layout', { deck: target.deck, slide: target.slide, inkMargin: [400, 800] });
+    for (const [index, edge] of edges.entries()) {
+        pushViewer('annotations:delta', { ...target, revision: serverRevision + index + 1, action: 'add', mark: edge });
+        await expectPenPixel(committed, {
+            x: before.x + edge.points[0] * before.width / 1000,
+            y: index === 0 ? drawing.y + 1 : drawing.y + drawing.height - 1,
+        });
+    }
+    assert.deepEqual(await stage.boundingBox(), before);
+    assert.deepEqual(await scrollSize(), initialSize);
+    await expectInkBetweenControls('Zoom in');
+    assert.equal(await viewer.getByRole('button', { name: 'Fit drawing', exact: true }).count(), 0);
 
     await page.context().close();
     const webkitContext = await newContext(t, 'webkit', { viewport: { width: 492, height: 810 } });

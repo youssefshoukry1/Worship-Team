@@ -81,19 +81,18 @@ export default function BiblePresentationVerse({ text, zoom = 1, insetX = 0, ins
 
     const width = size?.width ?? 0;
     const height = size?.height ?? 0;
-    const [marginX, marginY] = onLayout ? [0, 0] : (target?.inkMargin ?? [0, 0]);
-    const drawingWidth = SLIDE_WIDTH * (1 + 2 * marginX / 1000);
-    const drawingHeight = SLIDE_HEIGHT * (1 + 2 * marginY / 1000);
-    const scale = Math.min(Math.max(0, width - 2 * insetX) / drawingWidth,
-        Math.max(0, height - 2 * insetY) / drawingHeight) * zoom;
+    const scale = Math.min(Math.max(0, width - 2 * insetX) / SLIDE_WIDTH,
+        Math.max(0, height - 2 * insetY) / SLIDE_HEIGHT) * zoom;
+    const frameWidth = Math.max(width, Math.ceil(SLIDE_WIDTH * scale));
+    const frameHeight = Math.max(height, Math.ceil(SLIDE_HEIGHT * scale));
     const textScale = Math.min(1, (SLIDE_HEIGHT - 2 * TEXT_INSET) / (size?.textHeight || 1));
 
     useLayoutEffect(() => {
         const frame = viewport.current;
-        if (!frame) return;
-        frame.scrollLeft = (frame.scrollWidth - frame.clientWidth) / 2;
-        frame.scrollTop = (frame.scrollHeight - frame.clientHeight) / 2;
-    }, [width, height, scale]);
+        if (!frame || !width || !height) return;
+        frame.scrollLeft = (frameWidth - width) / 2;
+        frame.scrollTop = (frameHeight - height) / 2;
+    }, [width, height, scale, frameWidth, frameHeight]);
 
     useEffect(() => {
         if (!onLayout || !target || layout || annotations?.mode !== 'pen' || !scale) return;
@@ -112,13 +111,15 @@ export default function BiblePresentationVerse({ text, zoom = 1, insetX = 0, ins
     if (!text) return null;
 
     return (
-        <div className="relative min-h-0 w-full flex-1">
-            <div ref={viewport} dir="ltr" data-lenis-prevent className="absolute inset-0 overflow-auto overscroll-contain [scrollbar-width:none]">
+        <div className={`relative min-h-0 w-full flex-1 ${annotations?.mode ? 'select-none' : ''}`}>
+            <div ref={viewport} dir="ltr" data-presentation-viewport data-lenis-prevent
+                tabIndex={!onLayout && (frameWidth > width || frameHeight > height) ? 0 : undefined}
+                className="absolute inset-0 overflow-auto overscroll-contain [overflow-anchor:none] [scrollbar-width:none]">
                 <div className="relative overflow-hidden" style={{
-                    width: Math.max(width, drawingWidth * scale),
-                    height: Math.max(height, drawingHeight * scale),
+                    width: frameWidth,
+                    height: frameHeight,
                 }}>
-                    {/* The same transform fits the verse and canvases to each screen. */}
+                    {/* The verse keeps its shared layout inside the larger drawing area. */}
                     <div ref={slide} data-bible-presentation-slide className="absolute left-1/2 top-1/2" style={{
                         width: SLIDE_WIDTH, height: SLIDE_HEIGHT,
                         transform: `translate(-50%, -50%) scale(${scale})`,
@@ -137,7 +138,8 @@ export default function BiblePresentationVerse({ text, zoom = 1, insetX = 0, ins
                         {sharedWords && scale > 0 && <SharedVerseWords words={sharedWords} />}
                     </div>
                     {annotations && scale > 0 && <PresentationAnnotationLayer {...annotations} sharedWords={sharedWords}
-                        slide={slide} viewport={viewport} layoutKey={`${scale}:${textScale}`} />}
+                        viewport={viewport} slideRef={slide} onLayout={onLayout}
+                        layoutKey={`${frameWidth}:${frameHeight}:${scale}:${textScale}`} />}
                 </div>
             </div>
         </div>

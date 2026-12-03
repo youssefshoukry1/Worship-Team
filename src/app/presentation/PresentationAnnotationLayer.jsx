@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { drawMark, MAX_INK_MARGIN, nearestWord, penPoint, simplifyStroke, wordRects } from './annotationGeometry';
+import { clipPenPoint, drawMark, nearestWord, PEN_MARGIN, penPoint, simplifyStroke, wordRects } from './annotationGeometry';
 
 const CANVAS = 'pointer-events-none absolute inset-0 size-full';
 const PREVIEW_MS = 90;
 const PREVIEW_TTL = 1500;
 
-export default function PresentationAnnotationLayer({ mode, marks, target, subscribe, onCommit, onPreview, onInkMargin, slide, viewport, layoutKey, sharedWords }) {
+export default function PresentationAnnotationLayer({ mode, marks, target, subscribe, onCommit, onPreview, onLayout, viewport, slideRef, layoutKey, sharedWords, bottomBoundary }) {
     const root = useRef(null);
     const committedCanvas = useRef(null);
     const previewCanvas = useRef(null);
@@ -20,8 +20,7 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
     const pending = useRef(null);
     const pendingTimer = useRef(0);
     const marksRef = useRef(marks);
-    const publishedMargin = useRef(null);
-    const highlightInput = useRef(null);
+    const wordsRef = useRef(sharedWords);
 
     function clear(ctx) {
         ctx.save();
@@ -55,44 +54,33 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
     }
 
     function measure() {
-        const stage = slide.current;
-        const { clientWidth: width, clientHeight: height } = stage;
-        const { clientWidth: surfaceWidth, clientHeight: surfaceHeight } = root.current;
-        const bounds = root.current.getBoundingClientRect();
+        const element = root.current;
+        if (!element) return;
+        const { clientWidth: width, clientHeight: height } = element;
+        const bounds = element.getBoundingClientRect();
+        const stage = slideRef.current;
         const stageBounds = stage.getBoundingClientRect();
-        if (!width || !height || !surfaceWidth || !surfaceHeight || !stageBounds.width || !stageBounds.height) return;
-        const scaleX = stageBounds.width / width;
-        const scaleY = stageBounds.height / height;
-        const left = stageBounds.left - bounds.left;
-        const top = stageBounds.top - bounds.top;
-        if (gesture.current && geometry.current &&
-            (geometry.current.scaleX !== scaleX || geometry.current.scaleY !== scaleY ||
-                geometry.current.surfaceWidth !== surfaceWidth || geometry.current.surfaceHeight !== surfaceHeight)) cancel();
-        const pixelScale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1300000 / (surfaceWidth * surfaceHeight)));
-        const marginX = Math.max(left, surfaceWidth - left - stageBounds.width);
-        const marginY = Math.max(top, surfaceHeight - top - stageBounds.height);
+        if (!width || !height || !stageBounds.width || !stageBounds.height) return;
+        const scaleX = stageBounds.width / stage.clientWidth;
+        const scaleY = stageBounds.height / stage.clientHeight;
+        const slide = { x: stageBounds.left - bounds.left, y: stageBounds.top - bounds.top, w: stageBounds.width, h: stageBounds.height };
+        const previous = geometry.current;
+        if (gesture.current && previous && (previous.width !== width || previous.height !== height ||
+            previous.scaleX !== scaleX || previous.scaleY !== scaleY)) cancel();
+        const pixelScale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1300000 / (width * height)));
         geometry.current = {
-            width, height, surfaceWidth, surfaceHeight, scaleX, scaleY,
-            inkMargin: [marginX / stageBounds.width, marginY / stageBounds.height]
-                .map(margin => Math.min(MAX_INK_MARGIN, Math.ceil(Math.max(0, margin) * 1000))),
-            words: sharedWords ?? wordRects(stage, stageBounds, scaleX, scaleY),
-            accent: getComputedStyle(root.current).color,
+            width, height, slide, scaleX, scaleY,
+            words: wordsRef.current ?? wordRects(stage, stageBounds, scaleX, scaleY),
+            accent: getComputedStyle(element).color,
         };
-        if (highlightInput.current) {
-            Object.assign(highlightInput.current.style, {
-                left: `${left}px`, top: `${top}px`, width: `${stageBounds.width}px`, height: `${stageBounds.height}px`,
-            });
-        }
         for (const canvas of [committedCanvas.current, previewCanvas.current]) {
-            const canvasWidth = Math.max(1, Math.round(surfaceWidth * pixelScale));
-            const canvasHeight = Math.max(1, Math.round(surfaceHeight * pixelScale));
+            const canvasWidth = Math.max(1, Math.round(width * pixelScale));
+            const canvasHeight = Math.max(1, Math.round(height * pixelScale));
             if (canvas.width !== canvasWidth || canvas.height !== canvasHeight) {
                 canvas.width = canvasWidth;
                 canvas.height = canvasHeight;
             }
-            const rasterX = canvasWidth / surfaceWidth;
-            const rasterY = canvasHeight / surfaceHeight;
-            canvas.getContext('2d')?.setTransform(scaleX * rasterX, 0, 0, scaleY * rasterY, left * rasterX, top * rasterY);
+            canvas.getContext('2d')?.setTransform(canvasWidth / width, 0, 0, canvasHeight / height, 0, 0);
         }
         paintCommitted();
         paintPreview();
@@ -109,20 +97,18 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
     useEffect(() => {
         let mounted = true;
         let measureFrame = 0;
-        const stage = slide.current;
+        const stage = slideRef.current;
         const schedule = () => {
             if (!mounted || measureFrame) return;
             measureFrame = requestAnimationFrame(() => { measureFrame = 0; measure(); });
         };
         const sizeObserver = new ResizeObserver(schedule);
         sizeObserver.observe(stage);
-        sizeObserver.observe(root.current);
         const contentObserver = new MutationObserver(schedule);
         contentObserver.observe(stage, { childList: true, characterData: true, subtree: true });
         document.fonts?.ready.then(schedule);
         window.addEventListener('resize', schedule);
         window.addEventListener('blur', cancel);
-        measure();
         return () => {
             mounted = false;
             const current = gesture.current;
@@ -149,7 +135,31 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
         paintPreview();
     }, [marks, target?.deck, target?.slide]);
 
-    useLayoutEffect(() => { measure(); }, [layoutKey, sharedWords, mode]);
+    useLayoutEffect(() => {
+        wordsRef.current = sharedWords;
+        measure();
+    }, [layoutKey, sharedWords]);
+    useLayoutEffect(() => {
+        const layer = root.current;
+        const frame = viewport.current;
+        const controls = bottomBoundary?.current;
+        if (!controls) return;
+        function clipToControls() {
+            const bounds = layer.getBoundingClientRect();
+            const inset = Math.min(bounds.height, Math.max(0, bounds.bottom - controls.getBoundingClientRect().top));
+            if (layer.style.getPropertyValue('--ink-bottom-inset') !== `${inset}px` && gesture.current) cancel();
+            layer.style.setProperty('--ink-bottom-inset', `${inset}px`);
+        }
+        clipToControls();
+        const observer = new ResizeObserver(clipToControls);
+        for (const element of [layer, frame, controls]) observer.observe(element);
+        frame.addEventListener('scroll', clipToControls, { passive: true });
+        return () => {
+            observer.disconnect();
+            frame.removeEventListener('scroll', clipToControls);
+            layer.style.removeProperty('--ink-bottom-inset');
+        };
+    }, [bottomBoundary, layoutKey, viewport]);
     useEffect(() => { cancel(); }, [mode, target?.deck, target?.slide, target?.revision]);
 
     useEffect(() => {
@@ -175,40 +185,34 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
         });
     }, [subscribe, target, marks]);
 
-    function shareMargin([x, y], layout) {
-        if (!onInkMargin || (x >= 0 && x <= 1000 && y >= 0 && y <= 1000)) return;
-        const targetMargin = target?.inkMargin ?? [0, 0];
-        const pendingMargin = publishedMargin.current?.target === target ? publishedMargin.current?.margin : null;
-        const current = targetMargin.map((margin, index) => Math.max(margin, pendingMargin?.[index] ?? 0));
-        const needed = [x, y].map(point => Math.max(-point, point - 1000, 0));
-        if (needed.every((margin, index) => margin <= current[index])) return;
-        const margin = current.map((value, index) => Math.max(value, needed[index], layout.inkMargin[index]));
-        if (onInkMargin(margin)) publishedMargin.current = { target, margin };
-    }
-
     function start(event) {
         if (!mode || event.button !== 0 || !event.isPrimary || gesture.current) return;
         if (!geometry.current) measure();
         const layout = geometry.current;
         if (!layout) return;
-        const bounds = slide.current.getBoundingClientRect();
-        const scaleX = bounds.width / layout.width;
-        const scaleY = bounds.height / layout.height;
-        if (!scaleX || !scaleY) return;
-        const x = (event.clientX - bounds.left) / scaleX;
-        const y = (event.clientY - bounds.top) / scaleY;
+        const bounds = root.current.getBoundingClientRect();
+        const x = event.clientX - bounds.left;
+        const y = event.clientY - bounds.top;
         const id = globalThis.crypto?.randomUUID?.() ?? `mark-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        const next = { id, kind: mode, pointer: event.pointerId, left: bounds.left, top: bounds.top, scaleX, scaleY };
+        const next = { id, kind: mode, pointer: event.pointerId, left: bounds.left, top: bounds.top };
         if (mode === 'highlight') {
-            const anchor = nearestWord(layout.words, x, y, 14 / scaleX);
+            const anchor = wordAt(layout, x, y, 14);
             if (!anchor) return;
             Object.assign(next, { anchor, start: anchor.index, end: anchor.index });
         } else {
-            const points = penPoint(x, y, layout);
-            shareMargin(points, layout);
-            Object.assign(next, { points, clip: viewport.current.getBoundingClientRect(),
+            const visible = viewport.current.getBoundingClientRect();
+            const clip = {
+                left: Math.max(0, visible.left - bounds.left),
+                top: Math.max(0, visible.top - bounds.top),
+                right: Math.min(layout.width, visible.right - bounds.left),
+                bottom: Math.min(layout.height, visible.bottom - bounds.top,
+                    (bottomBoundary?.current?.getBoundingClientRect().top ?? visible.bottom) - bounds.top),
+            };
+            Object.assign(next, { points: penPoint(x, y, layout), clip,
                 sent: 0, sequence: 0, lastPreview: performance.now(), sendPreview: onPreview });
+            shareMargin(next, next.points);
         }
+        event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         gesture.current = next;
         paintPreview();
@@ -218,24 +222,30 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
         const current = gesture.current;
         const layout = geometry.current;
         if (!current || current.pointer !== event.pointerId || !layout) return;
-        const x = (event.clientX - current.left) / current.scaleX;
-        const y = (event.clientY - current.top) / current.scaleY;
+        const x = event.clientX - current.left;
+        const y = event.clientY - current.top;
         if (current.kind === 'highlight') {
-            const head = nearestWord(layout.words, x, y);
+            const head = wordAt(layout, x, y);
             if (!head) return;
             const { anchor } = current;
-            current.head = head.rect === anchor.rect && Math.abs(x - anchor.x) * current.scaleX < 2 ? null : head;
+            current.head = head.rect === anchor.rect && Math.abs(head.x - anchor.x) * layout.scaleX < 2 ? null : head;
             current.start = Math.min(anchor.index, head.index);
             current.end = Math.max(anchor.index, head.index);
-        } else if (current.points.length < 4096) {
-            const { clip } = current;
-            const penX = (Math.max(clip.left, Math.min(clip.right, event.clientX)) - current.left) / current.scaleX;
-            const penY = (Math.max(clip.top, Math.min(clip.bottom, event.clientY)) - current.top) / current.scaleY;
-            const [px, py] = penPoint(penX, penY, layout);
+        } else {
+            const edge = clipPenPoint(x, y, current.points, layout, current.clip);
+            const [px, py] = penPoint(edge?.[0] ?? x, edge?.[1] ?? y, layout);
             const end = current.points.length;
-            if (Math.abs(current.points[end - 2] - px) + Math.abs(current.points[end - 1] - py) >= 2) {
-                shareMargin([px, py], layout);
+            const distance = Math.abs(current.points[end - 2] - px) + Math.abs(current.points[end - 1] - py);
+            if ((distance >= 2 && end < 4096) || (edge && distance > 0)) {
+                shareMargin(current, [px, py]);
                 current.points.push(px, py);
+            }
+            if (edge) {
+                commitGesture(current);
+                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                    event.currentTarget.releasePointerCapture(event.pointerId);
+                }
+                return;
             }
             const now = performance.now();
             if (current.sendPreview && now - current.lastPreview >= PREVIEW_MS && current.points.length > current.sent) {
@@ -248,10 +258,24 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
         paintPreview();
     }
 
+    function wordAt({ words, slide, scaleX, scaleY }, x, y, tolerance = Infinity) {
+        return nearestWord(words, (x - slide.x) / scaleX, (y - slide.y) / scaleY, tolerance / scaleX);
+    }
+
+    function shareMargin(stroke, [x, y]) {
+        if (!target || !onLayout || stroke.marginSent || target.inkMargin?.every(value => value >= PEN_MARGIN)) return;
+        if (x >= 0 && x <= 1000 && y >= 0 && y <= 1000) return;
+        stroke.marginSent = onLayout(target, { inkMargin: [PEN_MARGIN, PEN_MARGIN] });
+    }
+
     function finish(event) {
         const current = gesture.current;
         if (!current || current.pointer !== event.pointerId) return;
         move(event);
+        if (gesture.current === current) commitGesture(current);
+    }
+
+    function commitGesture(current) {
         gesture.current = null;
         const { id, kind, points, start, end } = current;
         const mark = kind === 'pen' ? { id, kind, points: simplifyStroke(points) } : { id, kind, start, end };
@@ -263,11 +287,14 @@ export default function PresentationAnnotationLayer({ mode, marks, target, subsc
     }
 
     return (
-        <div ref={root} data-presentation-ink className="pointer-events-none absolute inset-0 z-10 text-sky-500" aria-hidden="true">
+        <div ref={root} data-presentation-ink className="pointer-events-none absolute inset-0 z-10 overflow-hidden text-sky-500"
+            style={bottomBoundary ? { clipPath: 'inset(0 0 var(--ink-bottom-inset, 0px))' } : undefined} aria-hidden="true">
             <canvas ref={committedCanvas} className={CANVAS} />
             <canvas ref={previewCanvas} className={CANVAS} />
-            {mode && <div key={mode} ref={mode === 'highlight' ? highlightInput : null} data-annotation-input
-                className={`pointer-events-auto absolute touch-none select-none ${mode === 'pen' ? 'inset-0 cursor-crosshair' : 'cursor-text'}`}
+            {mode && <div key={mode} data-annotation-input
+                className={`pointer-events-auto absolute inset-0 touch-none select-none ${mode === 'pen'
+                    ? 'cursor-crosshair after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:bottom-[var(--ink-bottom-inset,0px)] after:ring-1 after:ring-inset after:ring-sky-400/25'
+                    : 'cursor-text'}`}
                 onPointerDown={start} onPointerMove={move} onPointerUp={finish}
                 onPointerCancel={cancel} onLostPointerCapture={cancel} />}
         </div>
