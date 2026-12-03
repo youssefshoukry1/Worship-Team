@@ -1053,7 +1053,7 @@ export function useBibleForm({ isOpen, presentationActive, onClose, onPresent })
           setBibleModalChapter(hit.chapter);
         }
         const index = verses.findIndex(v => v.verseNumber === hit.verseNumber);
-        onPresent({ bookName: hit.bookName, chapter: hit.chapter, verses, startIndex: Math.max(0, index) });
+        onPresent({ bookName: hit.bookName, chapter: hit.chapter, verses, translation: code, startIndex: Math.max(0, index) });
         return;
       } catch (error) {
         console.warn('Bible presentation chapter unavailable', code, error);

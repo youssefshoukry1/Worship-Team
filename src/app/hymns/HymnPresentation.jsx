@@ -1,6 +1,7 @@
 'use client';
 
 import LocalFullscreenButton from '../presentation/local/LocalFullscreenButton';
+import BiblePresentationVerse from '../presentation/BiblePresentationVerse';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
@@ -127,6 +128,7 @@ export default function HymnPresentation({ view }) {
                           {s.title}
                         </div>
                       )}
+                      {selectedLyricsHymn?.isBible ? <BiblePresentationVerse text={s.text} /> : (
                       <div className="w-full flex flex-col items-center gap-0 overflow-hidden" dir="rtl">
                         {s.text.split('\n').map((line, idx) => {
                           if (!line.trim()) return <div key={idx} className="h-2" />;
@@ -156,13 +158,8 @@ export default function HymnPresentation({ view }) {
                                     </span>
                                   )}
                                   <span
-                                    className={`whitespace-pre-wrap break-words text-center leading-snug select-none ${selectedLyricsHymn?.isBible ? 'font-arabic font-normal tracking-normal text-slate-100' : `font-bold drop-shadow-lg tracking-tight ${isChorus ? 'text-yellow-300' : 'text-white'}`}`}
-                                    style={{
-                                      fontSize: selectedLyricsHymn?.isBible
-                                        ? 'clamp(24px, 6vw, 34px)'
-                                        : 'clamp(24px, 6.5vw, 52px)',
-                                      lineHeight: selectedLyricsHymn?.isBible ? 1.9 : undefined,
-                                    }}
+                                    className={`whitespace-pre-wrap break-words text-center leading-snug select-none font-bold drop-shadow-lg tracking-tight ${isChorus ? 'text-yellow-300' : 'text-white'}`}
+                                    style={{ fontSize: 'clamp(24px, 6.5vw, 52px)' }}
                                   >
                                     {seg.text || '\u00A0'}
                                   </span>
@@ -172,6 +169,7 @@ export default function HymnPresentation({ view }) {
                           );
                         })}
                       </div>
+                      )}
                     </>
                   );
                 })()}
@@ -503,9 +501,13 @@ export default function HymnPresentation({ view }) {
                 }}
               >
                 <div className="absolute top-0 left-0 w-full h-1 bg-linear-to-r from-transparent via-gray-500/20 to-transparent" />
-                <div className={`wrap-break-word whitespace-pre-line ${selectedLyricsHymn?.isBible ? 'font-arabic text-[28px] font-normal leading-[1.9] text-slate-100' : 'text-2xl sm:text-4xl font-extrabold text-white leading-relaxed drop-shadow-[0_5px_15px_rgba(0,0,0,0.8)]'}`}>
-                  {dataShowSlides[dataShowIndex] ? dataShowSlides[dataShowIndex].text.replace(/\[.*?\]/g, '') : 'لا يوجد نص'}
-                </div>
+                {selectedLyricsHymn?.isBible ? (
+                  <BiblePresentationVerse text={dataShowSlides[dataShowIndex]?.text || 'لا يوجد نص'} />
+                ) : (
+                  <div className="wrap-break-word whitespace-pre-line text-2xl sm:text-4xl font-extrabold text-white leading-relaxed drop-shadow-[0_5px_15px_rgba(0,0,0,0.8)]">
+                    {dataShowSlides[dataShowIndex] ? dataShowSlides[dataShowIndex].text.replace(/\[.*?\]/g, '') : 'لا يوجد نص'}
+                  </div>
+                )}
                 {dataShowBlackout && (
                   <div className="absolute inset-0 bg-black/95 backdrop-blur-md flex flex-col justify-center items-center gap-3 transition-all duration-300 z-20">
                     <EyeOff className="w-10 h-10 text-amber-500/80 animate-pulse" />

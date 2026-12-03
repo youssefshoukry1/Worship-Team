@@ -866,7 +866,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                           {settingsActions}
                         </BibleSettings>
                         <button
-                          onClick={() => openBiblePresentation({ bookName: bibleModalBook.bookName, chapter: bibleModalChapter, verses: bibleModalVerses, startIndex: 0 })}
+                          onClick={() => openBiblePresentation({ bookName: bibleModalBook.bookName, chapter: bibleModalChapter, verses: bibleModalVerses, translation: bibleTranslation, startIndex: 0 })}
                           className="p-3 bg-white/5 hover:bg-sky-500 text-white rounded-2xl transition-all active:scale-90 group"
                           title="Data Show"
                         >

@@ -273,6 +273,7 @@ export function buildHymnPresentationSlides(lyrics, options = {}) {
         title: stanza.title,
         type: stanza.type,
         text,
+        ...(stanza.bibleReference && { bibleReference: stanza.bibleReference }),
       });
     });
   });

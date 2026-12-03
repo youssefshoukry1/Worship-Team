@@ -10,6 +10,22 @@ const source = fs.readFileSync(path.join(__dirname, '../src/app/hooks/usePresent
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
+test('Bible slides carry a compact reference in the selected translation language', () => {
+  const sourceFiles = ['bible_form/translationLanguages.js', 'presentation/biblePresentationDetails.js', 'utils/hymnSlides.js'];
+  const source = sourceFiles.map(file => fs.readFileSync(path.join(__dirname, '../src/app', file), 'utf8')
+    .replace(/^import .*;$/gm, '').replaceAll('export ', '')).join('\n');
+  const sandbox = {};
+  vm.runInNewContext(source + ';globalThis.details = { buildBiblePresentation, buildHymnPresentationSlides, readBiblePresentationReference };', sandbox);
+  const { buildBiblePresentation, buildHymnPresentationSlides, readBiblePresentationReference } = sandbox.details;
+  const passage = { bookName: 'أخبار الأيام الأول', chapter: 12, verses: [{ bookNumber: 13, verseNumber: 5, text: 'Verse text' }] };
+  for (const [translation, expected] of [['AVD', 'أخبار الأيام الأول 12:5'], ['KJV', '1 Chronicles 12:5']]) {
+    const presentation = buildBiblePresentation({ ...passage, translation });
+    const [slide] = buildHymnPresentationSlides(presentation.lyrics, { showChords: false });
+    assert.equal(readBiblePresentationReference(presentation.title, slide), expected);
+  }
+  assert.equal(readBiblePresentationReference('أخبار الأيام الأول · Chapter 12', { title: 'آية 5' }), 'أخبار الأيام الأول 12:5');
+});
+
 function setup(session, load, audio = {}) {
   const effects = [], events = new Map(), handlers = new Map(), emitted = [], intervals = new Map();
   let connections = 0, disconnects = 0, stateIndex = 0;

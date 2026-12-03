@@ -1,11 +1,14 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Image from 'next/image';
 import { usePresentation } from '../../hooks/usePresentation';
 import PresentationAudio from '../PresentationAudio';
+import BiblePresentationVerse from '../BiblePresentationVerse';
+import { readBiblePresentationReference } from '../biblePresentationDetails';
 import { useLanguage } from '../../context/LanguageContext';
 import { useSearchParams } from 'next/navigation';
-import { Wifi, WifiOff, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { Suspense } from 'react';
 import ChordLyrics from '../../components/ChordLyrics';
 
@@ -65,16 +68,7 @@ const grainStyle = `
 ────────────────────────────────────────────────────────────────────────────*/
 const S = {
     grainBg: {
-        background: 'radial-gradient(ellipse 80% 60% at 50% 40%, #1a1008 0%, #0a0806 40%, #000000 100%)'
-    },
-    badgeConnected: {
-        background: 'rgba(20,40,20,0.55)',
-        border: '1px solid rgba(74,222,128,0.2)',
-        boxShadow: '0 0 12px rgba(74,222,128,0.08)',
-    },
-    badgeDisconnected: {
-        background: 'rgba(40,10,10,0.55)',
-        border: '1px solid rgba(248,113,113,0.2)',
+        background: 'radial-gradient(ellipse 78% 60% at 50% 44%, #102834 0%, #0a151f 48%, #060b12 100%)'
     },
     closeBtn: {
         width: 38,
@@ -90,50 +84,23 @@ const S = {
         transition: 'all 0.2s ease',
     },
     hymnLabel: {
-        fontFamily: "var(--font-im-fell-english-sc), 'IM Fell English SC', serif",
-        fontSize: '13px',
-        letterSpacing: '0.12em',
-        color: 'rgba(210,160,80,0.35)',
-    },
-    crossWrapper: { position: 'relative', width: 64, height: 64 },
-    crossGlow: {
-        position: 'absolute', inset: 0,
-        background: 'radial-gradient(circle, rgba(210,160,80,0.08) 0%, transparent 70%)',
-        filter: 'blur(8px)',
+        color: '#94b7c9',
     },
     waitingLabel: {
-        fontFamily: "var(--font-im-fell-english-sc), 'IM Fell English SC', serif",
-        fontSize: '13px',
-        letterSpacing: '0.35em',
-        color: 'rgba(255,255,255,0.18)',
-        textTransform: 'uppercase',
-        marginBottom: '8px',
+        color: '#eaf3ff',
     },
     waitingRoom: {
-        fontFamily: 'monospace',
-        fontSize: '11px',
-        letterSpacing: '0.2em',
-        color: 'rgba(210,160,80,0.18)',
+        fontSize: 'clamp(14px, 1.8vw, 20px)',
+        color: '#99b6c7',
+        overflowWrap: 'anywhere',
     },
     connectingSpinner: { animation: 'spin 1.2s linear infinite', transformOrigin: 'center' },
     connectingLabel: {
         fontFamily: "var(--font-im-fell-english-sc), 'IM Fell English SC', serif",
         fontSize: '12px',
         letterSpacing: '0.35em',
-        color: 'rgba(255,255,255,0.2)',
+        color: '#99b6c7',
         textTransform: 'uppercase',
-    },
-    slideTitle: {
-        fontFamily: "var(--font-amiri), 'Amiri', serif",
-        fontSize: 'clamp(14px, 1.8vw, 20px)',
-        letterSpacing: '0.25em',
-        color: 'rgba(210,160,80,0.55)',
-        padding: '6px 24px',
-        borderRadius: '999px',
-        border: '1px solid rgba(210,160,80,0.12)',
-        background: 'rgba(210,160,80,0.04)',
-        backdropFilter: 'blur(8px)',
-        whiteSpace: 'nowrap',
     },
     chordPillText: {
         fontFamily: "var(--font-cinzel), 'Cinzel', serif",
@@ -143,8 +110,8 @@ const S = {
         letterSpacing: '0.05em',
     },
     liveAudioBadge: {
-        background: 'rgba(5,40,25,0.6)',
-        border: '1px solid rgba(52,211,153,0.25)',
+        background: 'rgba(20,49,59,0.82)',
+        border: '1px solid rgba(47,196,201,0.25)',
         backdropFilter: 'blur(10px)',
     },
     rootFont: { fontFamily: "var(--font-amiri), 'Amiri', serif" },
@@ -160,56 +127,6 @@ function GrainBackground() {
                 style={S.grainBg}
             />
         </>
-    );
-}
-
-function ConnectionBadge({ isConnected, dataShowId }) {
-    return (
-        <div className="absolute top-5 right-5 z-50 status-badge">
-            {isConnected ? (
-                <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full backdrop-blur-md"
-                    style={S.badgeConnected}
-                >
-                    <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-60" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-green-400" />
-                    </span>
-                    <span className="text-xs font-mono tracking-widest text-green-300/80">
-                        {dataShowId}
-                    </span>
-                </div>
-            ) : (
-                <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full backdrop-blur-md"
-                    style={S.badgeDisconnected}
-                >
-                    <WifiOff size={11} className="text-red-400" />
-                    <span className="text-xs font-mono tracking-widest text-red-400/70">Connecting…</span>
-                </div>
-            )}
-        </div>
-    );
-}
-
-function SlideCounter({ current, total }) {
-    // Dots indicator — subtle, bottom center
-    if (!total || total <= 1) return null;
-    return (
-        <div className="absolute bottom-7 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
-            {Array.from({ length: total }).map((_, i) => (
-                <div
-                    key={i}
-                    style={{
-                        width: i === current ? '20px' : '5px',
-                        height: '3px',
-                        borderRadius: '2px',
-                        background: i === current
-                            ? 'rgba(210,160,80,0.5)'
-                            : 'rgba(255,255,255,0.1)',
-                        transition: 'all 0.4s ease',
-                    }}
-                />
-            ))}
-        </div>
     );
 }
 
@@ -247,19 +164,23 @@ function CloseButton() {
     );
 }
 
-function HymnLabel({ title }) {
-    if (!title) return null;
+function DisplayHeader({ title }) {
     return (
-        <div
-            className="absolute top-5 left-5 z-10"
-            style={S.hymnLabel}
-        >
-            {title}
-        </div>
+        <header dir="ltr" className="display-ignore absolute inset-x-5 top-3 z-20 flex items-center justify-between gap-4">
+            <Image src="/wasla0.svg" width={80} height={80} alt="Wasla" className="h-auto w-20 shrink-0 sm:w-24 md:w-28" unoptimized />
+            {title && (
+                <p className="font-sans min-w-0 truncate text-right text-sm font-medium" dir="auto" title={title} style={S.hymnLabel}>{title}</p>
+            )}
+        </header>
     );
 }
 
-function WaitingState({ dataShowId }) {
+const presentationTextSpacing = { fontWeight: 400, lineHeight: '1.9', letterSpacing: '0.015em' };
+const presentationTextSize = scale =>
+    `clamp(${Math.round(22 * scale)}px, ${(5.8 * scale).toFixed(2)}vw, ${Math.round(80 * scale)}px)`;
+const presentationLineGap = scale => `clamp(14px, ${2.2 * scale}vw, ${36 * scale}px)`;
+
+function WaitingState({ dataShowId, fontScale }) {
     return (
         <motion.div
             key="waiting"
@@ -267,24 +188,17 @@ function WaitingState({ dataShowId }) {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.6, ease: 'easeOut' }}
-            className="text-center flex flex-col items-center gap-6"
+            className="flex w-full max-w-5xl flex-col items-center text-center"
+            style={{ gap: presentationLineGap(fontScale) }}
         >
-            {/* Decorative cross with golden tint */}
-            <div style={S.crossWrapper}>
-                <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" width="64" height="64">
-                    <rect x="28" y="4" width="8" height="56" rx="4" fill="rgba(210,160,80,0.12)" />
-                    <rect x="4" y="22" width="56" height="8" rx="4" fill="rgba(210,160,80,0.12)" />
-                </svg>
-                {/* Glow behind cross */}
-                <div style={S.crossGlow} />
-            </div>
+            <Image src="/animations/wasla-splash-blink.svg" width={108} height={78} alt="" unoptimized />
 
             <div>
-                <p style={S.waitingLabel}>
+                <p style={{ ...S.waitingLabel, ...presentationTextSpacing, fontSize: presentationTextSize(fontScale) }}>
                     Waiting for presenter
                 </p>
                 {dataShowId && (
-                    <p style={S.waitingRoom}>
+                    <p style={{ ...S.waitingRoom, ...presentationTextSpacing }}>
                         Room · {dataShowId}
                     </p>
                 )}
@@ -305,7 +219,7 @@ function ConnectingState() {
             {/* Elegant spinner */}
             <svg width="40" height="40" viewBox="0 0 40 40">
                 <circle cx="20" cy="20" r="16" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="2" />
-                <circle cx="20" cy="20" r="16" fill="none" stroke="rgba(210,160,80,0.5)" strokeWidth="2"
+                <circle cx="20" cy="20" r="16" fill="none" stroke="#2fc4c9" strokeWidth="2"
                     strokeDasharray="25 76"
                     strokeLinecap="round"
                     style={S.connectingSpinner}
@@ -315,22 +229,6 @@ function ConnectingState() {
             <p style={S.connectingLabel}>
                 Connecting
             </p>
-        </motion.div>
-    );
-}
-
-function SlideTitle({ title }) {
-    if (!title) return null;
-    return (
-        <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="absolute top-10 left-1/2 -translate-x-1/2"
-            style={S.slideTitle}
-            dir="rtl"
-        >
-            {title}
         </motion.div>
     );
 }
@@ -368,14 +266,13 @@ function ChordRow({ slideData }) {
     );
 }
 
-// ─── Bible Slide Renderer ──────────────────────────────────────────────────
-function BibleSlide({ slide, fontScale }) {
+function VerseSlide({ slide, fontScale }) {
     if (!slide?.text) return null;
     return (
         <div
             className="w-full flex flex-col items-center"
             dir="rtl"
-            style={{ gap: `clamp(14px, ${2.2 * fontScale}vw, ${36 * fontScale}px)` }}
+            style={{ gap: presentationLineGap(fontScale) }}
         >
             {slide.text.split('\n').map((line, i) => {
                 if (!line.trim()) return null;
@@ -385,10 +282,8 @@ function BibleSlide({ slide, fontScale }) {
                         className="slide-text text-center text-white w-full"
                         style={{
                             fontFamily: "var(--font-amiri), 'Amiri', 'Georgia', serif",
-                            fontWeight: 400,
-                            fontSize: `clamp(${Math.round(22 * fontScale)}px, ${(5.8 * fontScale).toFixed(2)}vw, ${Math.round(80 * fontScale)}px)`,
-                            lineHeight: '1.9',
-                            letterSpacing: '0.015em',
+                            fontSize: presentationTextSize(fontScale),
+                            ...presentationTextSpacing,
                             textShadow: '0 2px 12px rgba(0,0,0,0.85)',
                         }}
                     >
@@ -460,10 +355,11 @@ function DisplayContent() {
     }, []);
 
     const slideData    = displayState?.slides?.[displayState?.currentSlide] ?? null;
-    const slideTitle   = typeof slideData === 'string' ? null : slideData?.title;
+    const isBibleVerse = slideData?.type === 'verse' && typeof displayState.currentHymnId === 'string'
+        && displayState.currentHymnId.startsWith('bible-');
     const hymnTitle    = displayState?.currentHymnTitle ?? null;
+    const headerTitle  = isBibleVerse ? readBiblePresentationReference(hymnTitle, slideData) : hymnTitle;
     const currentSlide = displayState?.currentSlide ?? 0;
-    const totalSlides  = displayState?.slides?.length ?? 0;
     const isCleared    = displayState?.type === 'clear' || (!displayState?.currentHymnId && displayState?.type !== 'sync');
 
     return (
@@ -471,9 +367,7 @@ function DisplayContent() {
             <GrainBackground />
 
             {/* ── Chrome ── */}
-            {!sessionPaused && <ConnectionBadge isConnected={isConnected} dataShowId={dataShowId} />}
-            <HymnLabel title={hymnTitle} />
-            <SlideCounter current={currentSlide} total={totalSlides} />
+            <DisplayHeader title={headerTitle} />
             <CloseButton />
 
             {/* ── Font Size Controls ── */}
@@ -520,7 +414,7 @@ function DisplayContent() {
                             <span style={{
                                 fontFamily: 'monospace',
                                 fontSize: '11px',
-                                color: fontScale !== 1 ? 'rgba(210,160,80,0.85)' : 'rgba(255,255,255,0.35)',
+                                color: fontScale !== 1 ? '#8ce0e4' : 'rgba(255,255,255,0.35)',
                                 letterSpacing: '0.05em',
                                 minWidth: '34px',
                                 textAlign: 'center',
@@ -595,15 +489,15 @@ function DisplayContent() {
                             style={{
                                 width: 36, height: 36, borderRadius: '50%',
                                 background: 'rgba(10,15,30,0.65)',
-                                border: `1px solid ${fontScale !== 1 ? 'rgba(210,160,80,0.4)' : 'rgba(255,255,255,0.08)'}`,
+                                border: `1px solid ${fontScale !== 1 ? 'rgba(47,196,201,0.4)' : 'rgba(255,255,255,0.08)'}`,
                                 backdropFilter: 'blur(10px)',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                                 cursor: 'pointer',
-                                boxShadow: fontScale !== 1 ? '0 0 10px rgba(210,160,80,0.15)' : 'none',
+                                boxShadow: fontScale !== 1 ? '0 0 10px rgba(47,196,201,0.15)' : 'none',
                                 transition: 'border-color 0.3s, box-shadow 0.3s',
                             }}
                         >
-                            <ZoomIn size={15} style={{ color: fontScale !== 1 ? 'rgba(210,160,80,0.8)' : 'rgba(255,255,255,0.4)' }} />
+                            <ZoomIn size={15} style={{ color: fontScale !== 1 ? '#8ce0e4' : 'rgba(255,255,255,0.4)' }} />
                         </motion.button>
                     )}
                 </AnimatePresence>
@@ -612,19 +506,19 @@ function DisplayContent() {
             {/* ── Live audio indicator ── */}
             <PresentationAudio
                 presentation={presentation}
-                className="absolute top-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3 py-1.5 rounded-full status-badge text-emerald-400 text-xs font-semibold"
+                className="absolute top-20 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3 py-1.5 rounded-full status-badge text-cyan-200 text-xs font-semibold"
                 style={S.liveAudioBadge}
             />
 
             {/* ── Main content ── */}
-            <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-8">
+            <div className={`relative z-10 w-full h-full flex flex-col items-center justify-center py-8 ${isBibleVerse ? 'px-6 sm:px-8' : 'px-8'}`}>
                 <AnimatePresence mode="wait">
                     {sessionPaused ? (
                         <p key="session-paused" role="status" className="max-w-md text-center text-white/80">{t('liveSessionsPaused')}</p>
                     ) : !isConnected ? (
                         <ConnectingState />
                     ) : isCleared || !slideData ? (
-                        <WaitingState dataShowId={dataShowId} />
+                        <WaitingState dataShowId={dataShowId} fontScale={fontScale} />
                     ) : (
                         <motion.div
                             key={`${displayState?.currentHymnId}-${currentSlide}`}
@@ -632,12 +526,14 @@ function DisplayContent() {
                             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                             exit={{ opacity: 0, y: -20, filter: 'blur(10px)' }}
                             transition={{ duration: 0.3, ease: 'easeOut' }}
-                            className="w-full flex flex-col items-center justify-center text-center"
+                            className="w-full flex flex-col items-center justify-center pb-[calc(4em_+_1px)] text-center"
                         >
                             {/* ── Lyrics / Bible Container ── */}
                             <div className="presentation-wrapper w-full max-w-5xl">
-                                {slideData?.type === 'verse' ? (
-                                    <BibleSlide slide={slideData} fontScale={fontScale} />
+                                {isBibleVerse ? (
+                                    <BiblePresentationVerse text={slideData.text} fontScale={fontScale} />
+                                ) : slideData?.type === 'verse' ? (
+                                    <VerseSlide slide={slideData} fontScale={fontScale} />
                                 ) : (
                                     <ChordLyrics
                                         chordedLyrics={Array.isArray(slideData) ? slideData : [slideData]}
@@ -647,20 +543,6 @@ function DisplayContent() {
                                     />
                                 )}
                             </div>
-
-                            {/* Subtle bottom line separator */}
-                            <motion.div
-                                initial={{ scaleX: 0 }}
-                                animate={{ scaleX: 1 }}
-                                transition={{ delay: 0.3, duration: 0.6, ease: 'easeOut' }}
-                                style={{
-                                    width: '60px',
-                                    height: '1px',
-                                    background: 'linear-gradient(90deg, transparent, rgba(210,160,80,0.4), transparent)',
-                                    marginTop: '4em',
-                                    borderRadius: '1px',
-                                }}
-                            />
                         </motion.div>
                     )}
                 </AnimatePresence>
@@ -672,9 +554,9 @@ function DisplayContent() {
 export default function DisplayPage() {
     return (
         <Suspense fallback={
-            <div className="fixed inset-0 flex items-center justify-center" style={{ background: '#050402' }}>
+            <div className="fixed inset-0 flex items-center justify-center" style={S.grainBg}>
                 <svg width="36" height="36" viewBox="0 0 40 40">
-                    <circle cx="20" cy="20" r="16" fill="none" stroke="rgba(210,160,80,0.3)" strokeWidth="2"
+                    <circle cx="20" cy="20" r="16" fill="none" stroke="#2fc4c9" strokeWidth="2"
                         strokeDasharray="25 76" strokeLinecap="round"
                         style={{ animation: 'spin 1.2s linear infinite', transformOrigin: 'center' }}
                     />

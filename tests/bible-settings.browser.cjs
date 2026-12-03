@@ -2,7 +2,7 @@
 // Run after npm run build: node --test tests/bible-settings.browser.cjs
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { start, stop } = require('./helpers/swipe-browser.cjs');
+const { start, stop, getBase } = require('./helpers/swipe-browser.cjs');
 const { reader, verses } = require('./helpers/bible-settings-browser.cjs');
 before(() => start());
 after(stop);
@@ -55,6 +55,43 @@ test('a cached chapter opens before presentation and reuses its rendered verses 
   await presentation.waitFor({ state: 'detached' });
   assert.equal(await firstVerse.evaluate(node => node.__presentedChapter), true);
   assert.deepEqual(errors, []);
+});
+
+test('a joined room matches the presenter’s Arabic verse typography and line breaks', async t => {
+  const text = 'وَيَشْمَعِيَا الْجِبْعُونِيُّ الْبَطَلُ بَيْنَ الثَّلَاثِينَ وَعَلَى الثَّلَاثِينَ، وَيَرْمِيَا وَيَحْزِيئِيلُ وَيُوحَانَانُ وَيُوزَابَادُ الْجَدِيرِيُّ،';
+  const { page, surface } = await reader(t, 'chromium', { passage: [{ ...verses[0], text }] });
+  await surface.getByTitle('Data Show', { exact: true }).click();
+  const hostVerse = page.locator('#mobileSlideArea').getByText(text, { exact: true });
+  await hostVerse.waitFor();
+
+  const joined = await page.context().newPage();
+  await joined.setViewportSize(page.viewportSize());
+  await joined.route(url => url.origin !== getBase(), route =>
+    route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } }));
+  await joined.routeWebSocket(url => url.pathname.includes('/socket.io/'), socket => {
+    socket.send('0{"sid":"engine","upgrades":[],"pingInterval":25000,"pingTimeout":20000,"maxPayload":100000}');
+    socket.onMessage(message => {
+      if (typeof message !== 'string') return;
+      if (message.startsWith('40')) socket.send('40{"sid":"viewer"}');
+      if (message.includes('join-session')) socket.send('42' + JSON.stringify(['display-update', {
+        type: 'sync', currentHymnId: 'bible-Genesis-1', currentSlide: 0, slides: [{ type: 'verse', text }],
+      }]));
+    });
+  });
+  await joined.goto(getBase() + '/presentation/display/?dataShowId=verse-font');
+  const joinedVerse = joined.locator('.presentation-wrapper').getByText(text, { exact: true });
+  await joinedVerse.waitFor();
+  await Promise.all([page, joined].map(view => view.evaluate(() => document.fonts.ready.then(() => {}))));
+  const typography = verse => verse.evaluate(element => {
+    const { fontFamily, fontSize, fontWeight, letterSpacing, lineHeight, direction, whiteSpace } = getComputedStyle(element);
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const lines = Array.from(range.getClientRects(), rect => Math.round(rect.width));
+    return { fontFamily, fontSize, fontWeight, letterSpacing, lineHeight, direction, whiteSpace, lines };
+  });
+  const actual = await typography(joinedVerse);
+  assert.match(actual.fontFamily, /Noto Naskh Arabic/);
+  assert.deepEqual(actual, await typography(hostVerse));
 });
 
 test('Live Session opens immediately and loads presentation tools on Create', async t => {

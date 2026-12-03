@@ -9,6 +9,7 @@ import { UserContext } from '../context/User_Context';
 import { useLanguage } from '../context/LanguageContext';
 import { useBibleForm } from '../bible_form/useBibleForm';
 import { usePresentation } from './usePresentation';
+import { buildBiblePresentation } from '../presentation/biblePresentationDetails';
 import { LIVE_SESSIONS_PAUSED, showLiveSessionPaused } from './useLiveSessionPanelToggle';
 import { getApiBaseUrl } from '../utils/apiBase';
 import { buildHymnPresentationSlides } from '../utils/hymnSlides';
@@ -540,21 +541,10 @@ export function usePresentationControls({
 
   /** Bible: same slide pipeline as hymn lyrics (one slide per verse). */
   const openBiblePresentation = React.useCallback(
-    ({ bookName, chapter, verses, startIndex = 0, openDisplay = true }) => {
+    ({ bookName, chapter, verses, translation, startIndex = 0, openDisplay = true }) => {
       if (!bookName || chapter == null || !verses?.length) return;
       const safeIdx = Math.min(Math.max(0, startIndex), verses.length - 1);
-      const lyrics = verses.map((v) => ({
-        type: 'verse',
-        title: `آية ${v.verseNumber}`,
-        text: v.text,
-      }));
-      setSelectedLyricsHymn({
-        _id: `bible-${bookName}-${chapter}`,
-        title: `${bookName} · ${t('chapter')} ${chapter}`,
-        lyrics,
-        transposeStep: 0,
-        isBible: true,
-      });
+      setSelectedLyricsHymn(buildBiblePresentation({ bookName, chapter, verses, translation }));
       setShowChords(false);
       setDataShowIndex(safeIdx);
       handleSetDesktopSearchType('bible');
@@ -565,7 +555,7 @@ export function usePresentationControls({
         openLocalDisplay(localDisplayRef);
       }
     },
-    [t, setSelectedLyricsHymn, setShowChords, localDisplayRef]
+    [setSelectedLyricsHymn, setShowChords, localDisplayRef]
   );
 
   // ── Presentation Hymn Search States & Effect ──────────────────────
@@ -668,7 +658,6 @@ export function usePresentationControls({
 
 
 export function usePresenterBible(controls, bibleController) {
-  const { t } = useLanguage();
   const { showDataShow, desktopSearchType, selectedLyricsHymn,
     setSelectedLyricsHymn, setDataShowIndex, biblePickTick } = controls;
   const {
@@ -683,6 +672,7 @@ export function usePresenterBible(controls, bibleController) {
     bibleModalChapter,
     setBibleModalChapter,
     bibleModalVerses,
+    bibleTranslation,
     biblePickerOpen,
     setBiblePickerOpen,
     presentBibleFromSearchHit,
@@ -700,22 +690,16 @@ export function usePresenterBible(controls, bibleController) {
       handledBiblePickRef.current = biblePickTick;
       const expectedId = `bible-${bibleModalBook.bookName}-${bibleModalChapter}`;
       if (selectedLyricsHymn?._id !== expectedId) {
-        const lyrics = bibleModalVerses.map((v) => ({
-          type: 'verse',
-          title: `آية ${v.verseNumber}`,
-          text: v.text,
+        setSelectedLyricsHymn(buildBiblePresentation({
+          bookName: bibleModalBook.bookName,
+          chapter: bibleModalChapter,
+          verses: bibleModalVerses,
+          translation: bibleTranslation,
         }));
-        setSelectedLyricsHymn({
-          _id: expectedId,
-          title: `${bibleModalBook.bookName} · ${t('chapter')} ${bibleModalChapter}`,
-          lyrics,
-          transposeStep: 0,
-          isBible: true,
-        });
         setDataShowIndex(0);
       }
     }
-  }, [showDataShow, desktopSearchType, bibleModalBook, bibleModalChapter, bibleModalVerses, selectedLyricsHymn, setSelectedLyricsHymn, biblePickTick, t]);
+  }, [showDataShow, desktopSearchType, bibleModalBook, bibleModalChapter, bibleModalVerses, bibleTranslation, selectedLyricsHymn, setSelectedLyricsHymn, biblePickTick]);
 
   return {
     ...controls,
