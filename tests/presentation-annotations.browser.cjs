@@ -116,7 +116,9 @@ test('mobile drawing stops at the arrow row while slide controls are open', asyn
     const host = page.locator('#mobileSlideArea');
     const slide = host.locator('[data-bible-presentation-slide]');
     const stage = await slide.boundingBox();
-    const viewport = await host.locator('[data-presentation-viewport]').boundingBox();
+    const scrollFrame = host.locator('[data-presentation-viewport]');
+    const viewport = await scrollFrame.boundingBox();
+    assert.equal(await scrollFrame.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').display), 'none');
     const input = host.locator('[data-annotation-input]');
     const surfaceBounds = await input.boundingBox();
     assert.deepEqual(surfaceBounds, viewport);

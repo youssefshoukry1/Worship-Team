@@ -114,7 +114,7 @@ export default function BiblePresentationVerse({ text, zoom = 1, insetX = 0, ins
         <div className={`relative min-h-0 w-full flex-1 ${annotations?.mode ? 'select-none' : ''}`}>
             <div ref={viewport} dir="ltr" data-presentation-viewport data-lenis-prevent
                 tabIndex={!onLayout && (frameWidth > width || frameHeight > height) ? 0 : undefined}
-                className="absolute inset-0 overflow-auto overscroll-contain [overflow-anchor:none] [scrollbar-width:none]">
+                className="hide-scrollbar absolute inset-0 overflow-auto overscroll-contain [overflow-anchor:none]">
                 <div className="relative overflow-hidden" style={{
                     width: frameWidth,
                     height: frameHeight,
