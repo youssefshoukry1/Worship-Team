@@ -11,11 +11,11 @@ function RemoteContent() {
     const searchParams = useSearchParams();
     const dataShowId = searchParams.get('dataShowId') || '';
     const presentation = usePresentation(dataShowId, 'remote');
-    const { isConnected, broadcastSlide, clearDisplay, displayState, sessionPaused } = presentation;
+    const { isConnected, broadcastSlide, clearDisplay, displayState, sessionPaused, sessionEnded } = presentation;
     const { t } = useLanguage();
-    if (sessionPaused) return (
+    if (sessionPaused || sessionEnded) return (
         <main className="grid min-h-screen place-items-center bg-[#0a0a14] p-6 text-center text-white">
-            <p role="status" className="max-w-md">{t('liveSessionsPaused')}</p>
+            <p role="status" className="max-w-md">{t(sessionEnded ? 'liveSessionEnded' : 'liveSessionsPaused')}</p>
         </main>
     );
 

@@ -1020,7 +1020,7 @@ export default function WorkSpace() {
 
     const { isConnected, broadcastHymn, broadcastSlide, clearDisplay, toggleAudio, isAudioActive } = usePresentation(
         dataShowId || null,
-        'controller'
+        'controller', setDataShowId, setSessionExpiresAt
     );
     const toggleSessionPanel = useLiveSessionPanelToggle(showSessionPanel, setShowSessionPanel, isConnected);
 

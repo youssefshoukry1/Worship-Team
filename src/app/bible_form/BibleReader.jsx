@@ -1130,6 +1130,7 @@ export function BibleForm({ controller, presenter, settingsActions, isPage = fal
                           </>
                         ) : (
                           <AiResponseText key={aiAnalysis.text} loadingFallback={aiResponseLoader} text={aiAnalysis.text} analysisType={aiAnalysis.type}
+                            historicalNote={aiAnalysis.historicalNote}
                             wordStudies={aiAnalysis.studyMode === 'old_man' ? aiAnalysis.wordStudies : []}
                             journey={aiAnalysis.studyMode === 'old_man' && aiAnalysis.type === 'explain' ? aiAnalysis.journey : null}
                             practicalFlow={aiAnalysis.studyMode === 'old_man' && aiAnalysis.type === 'practical' ? aiAnalysis.practicalFlow : null} />

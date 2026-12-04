@@ -304,7 +304,7 @@ function DisplayContent() {
     const searchParams = useSearchParams();
     const dataShowId = searchParams.get('dataShowId') || '';
     const presentation = usePresentation(dataShowId, 'display');
-    const { isConnected, displayState, sessionPaused } = presentation;
+    const { isConnected, displayState, sessionPaused, sessionEnded } = presentation;
     const { t } = useLanguage();
 
     // ── Font Scale ─────────────────────────────────────────────────────
@@ -520,7 +520,9 @@ function DisplayContent() {
             <div className={`relative z-10 flex w-full flex-col items-center justify-center ${isBibleVerse
                 ? 'min-h-0 flex-1 overflow-hidden px-2 pt-2 pb-[4.5rem]' : 'h-full px-8 py-8'}`}>
                 <AnimatePresence mode="wait">
-                    {sessionPaused ? (
+                    {sessionEnded ? (
+                        <p key="session-ended" role="status" className="max-w-md text-center text-white/80">{t('liveSessionEnded')}</p>
+                    ) : sessionPaused ? (
                         <p key="session-paused" role="status" className="max-w-md text-center text-white/80">{t('liveSessionsPaused')}</p>
                     ) : !isConnected ? (
                         <ConnectingState />

@@ -10,6 +10,7 @@ const card = 'rounded-2xl border border-white/10 bg-[#101725] p-5 sm:p-6';
 const input = 'mt-2 block w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-white';
 const button = 'rounded-lg bg-sky-400/10 px-4 py-2 text-sm font-semibold text-sky-300 hover:bg-sky-400/20 disabled:opacity-40';
 const fields = [
+    ['roomLifetimeMinutes', 'Room lifetime (minutes)', 34560],
     ['allowanceMinutes', 'Account allowance (minutes)', 34560],
     ['resetHours', 'Allowance reset interval (hours)', 8760],
 ];
@@ -123,7 +124,7 @@ function Controls({ token }) {
         <Activity token={token} />
         <section className={card}>
             <h2 className="text-lg font-semibold">Session limits</h2>
-            <p className="mt-1 text-sm text-slate-400">Set how many live minutes each account receives per reset window.</p>
+            <p className="mt-1 text-sm text-slate-400">Room lifetime starts at creation and applies to open rooms too. Account allowance controls how many live minutes each account receives per reset window.</p>
             {policy.isLoading && <p role="status">Loading settings…</p>}
             {values && <form className="mt-5 space-y-4" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
                 <div className="grid gap-4 sm:grid-cols-2">{fields.map(([name, label, max]) =>

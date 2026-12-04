@@ -33,6 +33,22 @@ function fixture({ authenticated = false, profile = Promise.resolve(null) } = {}
 }
 const answer = text => ({ data: { success: true, explanation: text } });
 
+test('only an explanation with an approved history source carries a separate note', async () => {
+    const note = 'هذه خلفية تاريخية مراجعة.';
+    for (const [type, source, expected] of [
+        ['explain', 'biblica-study-notes', true],
+        ['explain', 'unknown', false],
+        ['cross_reference', 'biblica-study-notes', false]
+    ]) {
+        const { state, handleAiAnalysis } = fixture();
+        const pending = handleAiAnalysis(type);
+        state.calls[0].resolve({ data: { ...answer('Answer').data, historicalContext: { source, note } } });
+        await pending;
+        assert.equal(state.writes.at(-1).historicalNote, expected ? note : null);
+        assert.equal(state.writes.at(-1).text, 'Answer');
+    }
+});
+
 test('duplicate taps before React flushes state still make only one API request', async () => {
     const { state, handleAiAnalysis } = fixture();
     const first = handleAiAnalysis('explain');

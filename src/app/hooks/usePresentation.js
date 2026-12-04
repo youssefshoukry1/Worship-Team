@@ -9,7 +9,7 @@ const SOCKET_URL = (process.env.NEXT_PUBLIC_SOCKET_URL || API_URL.replace(/\/api
  * usePresentation
  * Manages live presentation slides and Cloudflare Realtime audio.
  */
-export function usePresentation(dataShowId, role = 'controller') {
+export function usePresentation(dataShowId, role = 'controller', setHostRoom, setHostDeadline) {
     const socketRef = useRef(null);
     const [isConnected, setIsConnected] = useState(false);
     const [displayState, setDisplayState] = useState(null);
@@ -30,6 +30,7 @@ export function usePresentation(dataShowId, role = 'controller') {
     // Session timer & Limit exceeded state
     const [remainingSeconds, setRemainingSeconds] = useState(null);
     const [limitModalInfo, setLimitModalInfo] = useState({ show: false, message: '', resetAt: null });
+    const [sessionEnded, setSessionEnded] = useState(false);
     const [sessionPaused, setSessionPaused] = useState(false);
     const [annotationState, setAnnotationState] = useState(null);
     const annotationPreview = useRef(null);
@@ -130,21 +131,7 @@ export function usePresentation(dataShowId, role = 'controller') {
         if (remainingSeconds === null || remainingSeconds === Infinity || remainingSeconds <= 0) return;
 
         const timer = setInterval(() => {
-            setRemainingSeconds(prev => {
-                if (prev === null || prev <= 1) {
-                    clearInterval(timer);
-                    localStorage.removeItem('myLivePresentationId');
-                    cleanupAudio();
-                    if (socketRef.current) socketRef.current.disconnect();
-                    setLimitModalInfo(modalPrev => ({
-                        ...modalPrev,
-                        show: true,
-                        message: modalPrev.message || 'لقد انتهت مهلة الجلسة المباشرة المسموح بها.'
-                    }));
-                    return 0;
-                }
-                return prev - 1;
-            });
+            setRemainingSeconds(prev => Math.max(0, prev - 1));
         }, 1000);
 
         return () => clearInterval(timer);
@@ -189,6 +176,7 @@ export function usePresentation(dataShowId, role = 'controller') {
 
                 socket.on('connect', () => {
                     setSessionPaused(false);
+                    setSessionEnded(false);
                     setIsConnected(true);
                     socket.emit('join-session', { dataShowId, role });
                     console.log(`[Socket] Connected as ${role} to show:${dataShowId}`);
@@ -213,6 +201,17 @@ export function usePresentation(dataShowId, role = 'controller') {
                             delta.action === 'undo' ? current.marks.slice(0, -1) : [];
                         return { ...current, revision: delta.revision, marks };
                     });
+                });
+                socket.on('room-deadline', deadline => setHostDeadline?.(deadline));
+                socket.on('session-ended', () => {
+                    setSessionEnded(true);
+                    setDisplayState(null);
+                    setRemainingSeconds(null);
+                    if (role === 'controller') {
+                        if (localStorage.getItem('myLivePresentationId') === dataShowId) localStorage.removeItem('myLivePresentationId');
+                        setHostRoom?.(current => current === dataShowId ? '' : current);
+                        setHostDeadline?.(null);
+                    }
                 });
                 socket.on('session-paused', () => setSessionPaused(true));
 
@@ -288,7 +287,7 @@ export function usePresentation(dataShowId, role = 'controller') {
             setSessionPaused(false);
             setAnnotationState(null);
         };
-    }, [dataShowId, role, cleanupAudio, retryRemoteAudio, stopSfu]);
+    }, [dataShowId, role, cleanupAudio, retryRemoteAudio, stopSfu, setHostRoom, setHostDeadline]);
 
     const toggleAudio = useCallback(async () => {
         const socket = socketRef.current;
@@ -372,6 +371,7 @@ export function usePresentation(dataShowId, role = 'controller') {
     return {
         isConnected,
         sessionPaused,
+        sessionEnded,
         broadcastHymn,
         broadcastSlide,
         clearDisplay,

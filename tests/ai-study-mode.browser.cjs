@@ -62,6 +62,29 @@ test('the AI answer and renderer share one loading state when the chunk is slow'
 });
 
 for (const engine of ['chromium', 'webkit']) {
+  test(`${engine}: grounded Bible explanation displays a verbatim historical note and credit`, async t => {
+    const language = engine === 'chromium' ? 'en' : 'ar';
+    const note = 'كانت الشريعة تترك بعض المحصول للفقير والغريب.';
+    const { page, surface } = await reader(t, engine, { mode: 'list', platform: 'web', language });
+    await page.route('**/ai/analyze-verse', route => {
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      return route.fulfill({ headers, json: {
+        success: true, explanation: 'تفسير مختصر.', historicalContext: { source: 'biblica-study-notes', article: '134532', note }
+      } });
+    });
+    await surface.locator('[data-bible-verse]').first().click();
+    const card = page.locator('[data-bible-selection-panel]');
+    await card.getByRole('button', { name: language === 'ar' ? 'ذكاء اصطناعي' : 'AI', exact: true }).click();
+    await card.getByRole('button', { name: language === 'ar' ? 'تفسير' : 'Explanation', exact: true }).click();
+    const credit = card.locator('[data-ai-history-source]');
+    await credit.waitFor();
+    assert.equal(await card.locator('[data-ai-history-note]').textContent(), note);
+    assert.equal(await card.getByText('تفسير مختصر.', { exact: true }).count(), 1);
+    assert.equal(await credit.locator('a').count(), 2);
+    assert.match(await credit.textContent(), language === 'ar' ? /ملاحظة تاريخية/u : /Historical note/u);
+  });
+
   test(`${engine}: provider demand uses a concise Arabic message in the Arabic reader`, async t => {
     const { page, surface } = await reader(t, engine, { mode: 'list', platform: 'web', language: 'ar' });
     await page.route('**/ai/analyze-verse', route => {

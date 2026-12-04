@@ -94,11 +94,14 @@ export function usePresentationControls({
       const checkSession = async () => {
         try {
           const response = await axios.get(`${API_ROOT}/presentation/check/${encodeURIComponent(savedSession)}`);
+          if (localStorage.getItem('myLivePresentationId') !== savedSession) return;
           if (response.data.exists) {
             setDataShowId(savedSession);
             if (response.data.expiresAt) setSessionExpiresAt(response.data.expiresAt);
           } else {
             localStorage.removeItem('myLivePresentationId');
+            setDataShowId('');
+            setSessionExpiresAt(null);
           }
         } catch (e) {
           if (e.response?.data?.code !== LIVE_SESSIONS_PAUSED) console.error(e);
@@ -110,7 +113,7 @@ export function usePresentationControls({
 
   const { isConnected, broadcastHymn, broadcastSlide, clearDisplay, toggleAudio, isAudioActive, audioPending, audioError, audioTransport, annotationState, sendAnnotation, sendAnnotationLayout } = usePresentation(
     pageActive ? dataShowId || null : null,
-    'controller'
+    'controller', setDataShowId, setSessionExpiresAt
   );
 
   const handleCreateSession = async () => {

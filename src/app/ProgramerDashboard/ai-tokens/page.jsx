@@ -88,6 +88,7 @@ function Controls({ token }) {
     const confirmationPanel = confirmation && <ConfirmAction confirmation={confirmation} action={action} onCancel={() => { setConfirmation(null); action.reset(); }} />;
 
     return <div className="space-y-6">
+        <ResponseComparison token={token} />
         {error && <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-400/10 p-4 text-sm text-rose-200">{error.message}</p>}
         {notice && <p role="status" className="flex gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-4 text-sm leading-6 text-emerald-200"><Check size={18} className="mt-0.5 shrink-0" />{notice}</p>}
         <section className={panel} aria-labelledby="account-usage-title">
@@ -143,6 +144,43 @@ function Controls({ token }) {
 
         <ModelCapacity token={token} />
     </div>;
+}
+
+function ResponseComparison({ token }) {
+    const client = useQueryClient();
+    const queryKey = ['ai-response-variant', token];
+    const preference = useQuery({ queryKey, queryFn: () => request(token, '/response-variant'), retry: false });
+    const save = useMutation({
+        mutationFn: variant => request(token, '/response-variant', { method: 'PUT', body: JSON.stringify({ variant }) }),
+        onSuccess: data => client.setQueryData(queryKey, data),
+        onError: error => { if (error.status === 409) preference.refetch(); }
+    });
+    const options = [
+        { value: 'legacy', label: 'Old response', detail: 'Current production explanation.' },
+        { value: 'preview', label: 'New source-checked response', detail: 'Local Hebrew and Greek sources with reviewed historical notes where available.' }
+    ];
+
+    return <section className={panel} aria-labelledby="response-comparison-title">
+        <h2 id="response-comparison-title" className="text-xl font-semibold text-white">Bible AI comparison</h2>
+        <p className="mt-2 text-sm leading-6 text-slate-400">Applies to your next تفسير request in Light or Medium on this account.</p>
+        {preference.isPending && <p role="status" className="mt-4 text-sm text-slate-400">Loading comparison setting…</p>}
+        {preference.error && <div className="mt-4 flex flex-wrap items-center gap-3"><p role="alert" className="text-sm text-rose-200">{preference.error.message}</p><button type="button" className={button} onClick={() => preference.refetch()}>Retry</button></div>}
+        {preference.data && <fieldset aria-label="Bible AI response version" disabled={save.isPending} className="mt-4 grid gap-3 sm:grid-cols-2">
+            {options.map(({ value, label, detail }) => {
+                const selected = preference.data.variant === value;
+                const unavailable = value === 'preview' && !preference.data.previewAvailable;
+                return <label key={value} className={`flex gap-3 rounded-xl border p-4 ${selected ? 'border-sky-400/50 bg-sky-400/5' : 'border-white/10'} ${unavailable ? 'opacity-60' : 'cursor-pointer'}`}>
+                    <input type="radio" name="bible-ai-response-variant" value={value} checked={selected} disabled={unavailable}
+                        onChange={() => save.mutate(value)} className="mt-1 accent-sky-400" />
+                    <span><span className="block text-sm font-semibold text-white">{label}</span><span className="mt-1 block text-xs leading-5 text-slate-400">{detail}</span></span>
+                </label>;
+            })}
+        </fieldset>}
+        {preference.data && !preference.data.previewAvailable && <p className="mt-3 text-sm text-amber-300">The new response requires the Bible source dataset on this server.</p>}
+        {save.isPending && <p role="status" className="mt-3 text-sm text-slate-400">Saving response version…</p>}
+        {save.isSuccess && <p role="status" className="mt-3 text-sm text-emerald-300">Saved. Request a new explanation to compare.</p>}
+        {save.error && <p role="alert" className="mt-3 text-sm text-rose-200">{save.error.message}</p>}
+    </section>;
 }
 
 function ConfirmAction({ confirmation, action, onCancel }) {

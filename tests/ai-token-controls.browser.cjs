@@ -7,8 +7,8 @@ before(() => start()); after(stop);
 const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS' };
 const targetId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 
-async function open(t, engine, { role = 'PROGRAMER', width = 390, pending = false, unlimited = false, stale = false, href = '/ProgramerDashboard/ai-tokens/' } = {}) {
-    const state = { posts: [], reads: [], searches: [], capacity: { measuredAt: new Date().toISOString(), resetsAt: new Date(Date.now() + 3600000).toISOString(), models: [{
+async function open(t, engine, { role = 'PROGRAMER', width = 390, pending = false, unlimited = false, stale = false, previewAvailable = true, href = '/ProgramerDashboard/ai-tokens/' } = {}) {
+    const state = { posts: [], reads: [], searches: [], variant: 'legacy', variantWrites: [], capacity: { measuredAt: new Date().toISOString(), resetsAt: new Date(Date.now() + 3600000).toISOString(), models: [{
         id: 'gemini-3.1-flash-lite', enabled: true, configured: true, qualityApproved: true, limits: null,
         today: { attempts: 60, input: 60000, output: 5000, thinking: 12000, unmeasured: 3, rateLimited: 2, unavailable: 1,
             freeAttempts: 30, freeAnswers: 24, freeTokens: 40000, freeDeepAnswers: 4, freeDeepTokens: 10000 },
@@ -25,6 +25,13 @@ async function open(t, engine, { role = 'PROGRAMER', width = 390, pending = fals
             const request = route.request();
             if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
             const url = new URL(request.url());
+            if (url.pathname.endsWith('/response-variant')) {
+                if (request.method() === 'PUT') {
+                    state.variant = request.postDataJSON().variant;
+                    state.variantWrites.push(state.variant);
+                }
+                return route.fulfill({ headers, json: { variant: state.variant, previewAvailable } });
+            }
             if (request.method() === 'PUT' && url.pathname.includes('/capacity/')) {
                 state.capacity.models[0].limits = request.postDataJSON();
                 return route.fulfill({ headers, json: state.capacity });
@@ -67,6 +74,30 @@ async function findUser(page) {
     await page.getByRole('button', { name: 'Youssef Shoukry @youssef' }).click();
     await page.getByRole('progressbar', { name: 'Account tokens remaining' }).waitFor();
 }
+
+for (const engine of ['chromium', 'webkit']) test(`${engine}: switch comparison versions and restore the saved choice`, async t => {
+    const { page, state, errors } = await open(t, engine);
+    const old = page.getByRole('radio', { name: /Old response/ });
+    const preview = page.getByRole('radio', { name: /New source-checked response/ });
+    await old.waitFor();
+    assert.equal(await old.isChecked(), true);
+    await preview.click();
+    await page.getByText('Saved. Request a new explanation to compare.').waitFor();
+    await page.reload();
+    await preview.waitFor();
+    assert.equal(await preview.isChecked(), true);
+    await old.click();
+    await page.getByText('Saved. Request a new explanation to compare.').waitFor();
+    assert.deepEqual(state.variantWrites, ['preview', 'legacy']);
+    assert.deepEqual(errors, []);
+});
+
+test('chromium: comparison shows when the source dataset is unavailable', async t => {
+    const { page, state } = await open(t, 'chromium', { previewAvailable: false });
+    await page.getByText('The new response requires the Bible source dataset on this server.').waitFor();
+    assert.equal(await page.getByRole('radio', { name: /New source-checked response/ }).isDisabled(), true);
+    assert.deepEqual(state.variantWrites, []);
+});
 
 for (const engine of ['chromium', 'webkit']) test(`${engine}: Gemini capacity estimates remaining after saving project quotas`, async t => {
     const { page, errors } = await open(t, engine, { width: 320 });

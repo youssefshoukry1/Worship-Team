@@ -980,6 +980,8 @@ export function useBibleForm({ isOpen, presentationActive, onClose, onPresent })
       if (!isCurrent()) return;
       setAiAnalysis({ loading: false, type: analysisType, text: explanation, error: null, isLimit: false,
         quota: data.quota,
+        historicalNote: analysisType === 'explain' && data.historicalContext?.source === 'biblica-study-notes'
+          && typeof data.historicalContext.note === 'string' ? data.historicalContext.note : null,
         studyMode, wordStudies: studyMode === 'old_man' && Array.isArray(data.wordStudies) ? data.wordStudies : [],
         ...readAiResponseDiagrams(data, analysisType, studyMode) });
     } catch (err) {
