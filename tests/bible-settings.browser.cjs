@@ -96,7 +96,7 @@ test('a joined room matches the presenter’s Arabic verse typography and line b
   assert.deepEqual(actual, await typography(hostVerse));
 });
 
-test('Live Session opens immediately and loads presentation tools on Create', async t => {
+test('Live Session opens immediately and enforces dashboard pause on Create and Join', async t => {
   const { page, surface, errors } = await reader(t, 'chromium', { passage: verses.slice(0, 8) });
   const settings = surface.locator('[data-bible-settings]');
   await surface.getByTitle('Settings', { exact: true }).click();
@@ -111,14 +111,24 @@ test('Live Session opens immediately and loads presentation tools on Create', as
     await gate;
     await route.fallback();
   });
-  let roomRequest;
+  let availabilityRequests = 0;
+  await page.route('**/presentation/availability', route => {
+    availabilityRequests++;
+    return route.abort();
+  });
+  const requests = [];
+  const rejectPaused = route => route.fulfill({
+    status: 503,
+    json: { code: 'LIVE_SESSIONS_PAUSED' },
+    headers: { 'access-control-allow-origin': '*' },
+  });
   await page.route('**/api/presentation/create', route => {
-    roomRequest = route.request().postDataJSON();
-    return route.fulfill({
-      status: 400,
-      json: { error: 'Test room unavailable' },
-      headers: { 'access-control-allow-origin': '*' },
-    });
+    requests.push(['create', route.request().postDataJSON()]);
+    return rejectPaused(route);
+  });
+  await page.route('**/api/presentation/check/reader-test-room', route => {
+    requests.push(['join']);
+    return rejectPaused(route);
   });
 
   try {
@@ -129,13 +139,19 @@ test('Live Session opens immediately and loads presentation tools on Create', as
     await settings.getByRole('button', { name: 'Creating...', exact: true }).waitFor();
     assert.equal(await room.inputValue(), 'reader-test-room');
     assert.equal(await page.getByText('Loading presentation?').count(), 0);
-    assert.equal(roomRequest, undefined);
+    assert.deepEqual(requests, []);
   } finally {
     releaseChunks();
   }
-  await settings.getByRole('alert').filter({ hasText: 'Test room unavailable' }).waitFor();
-  assert.deepEqual(roomRequest, { dataShowId: 'reader-test-room' });
+  await page.getByText(/Live Sessions are temporarily paused/).first().waitFor();
+  assert.equal(await room.inputValue(), 'reader-test-room');
+  assert.deepEqual(requests, [['create', { dataShowId: 'reader-test-room' }]]);
   assert.ok(chunkRequests > 0);
+  await settings.getByRole('button', { name: 'Join', exact: true }).click();
+  await settings.getByRole('button', { name: 'Join', exact: true }).waitFor();
+  assert.deepEqual(requests, [['create', { dataShowId: 'reader-test-room' }], ['join']]);
+  assert.equal(await room.inputValue(), 'reader-test-room');
+  assert.equal(availabilityRequests, 0);
   await page.keyboard.press('Escape');
   assert.equal(await settings.locator('.bible-live-session-border').evaluate(node => getComputedStyle(node).animationName), 'none');
   assert.deepEqual(errors, []);

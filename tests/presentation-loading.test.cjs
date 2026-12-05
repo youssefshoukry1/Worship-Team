@@ -66,37 +66,6 @@ test('ordinary Hymns browsing does not load the socket client or start keep-aliv
   h.cleanup();
 });
 
-test('the Live Session button checks availability on tap and shows a toast while paused', async () => {
-  const entry = fs.readFileSync(path.join(__dirname, '../src/app/hooks/useLiveSessionPanelToggle.js'), 'utf8')
-    .replace(/^import .*;$/gm, '').replaceAll('export ', '');
-  let paused = true;
-  let opened = false;
-  let requests = 0;
-  const toasts = [];
-  const sandbox = {
-    AbortController, setTimeout, clearTimeout,
-    useRef: current => ({ current }), useEffect() {},
-    useLanguage: () => ({ t: key => key }),
-    getApiBaseUrl: () => 'https://api.test/api',
-    showToast: toast => toasts.push(toast.message),
-    setOpen: update => { opened = update(opened); },
-    fetch: async url => {
-      requests++;
-      assert.equal(url, 'https://api.test/api/presentation/availability');
-      return { ok: true, json: async () => ({ paused }) };
-    },
-  };
-  vm.runInNewContext(entry + ';globalThis.tap=useLiveSessionPanelToggle(false, setOpen, false);', sandbox);
-  assert.equal(requests, 0);
-  await sandbox.tap();
-  assert.deepEqual(toasts, ['liveSessionsPaused']);
-  assert.equal(opened, false);
-  paused = false;
-  await sandbox.tap();
-  assert.equal(opened, true);
-  assert.equal(requests, 2);
-});
-
 test('an existing live session connects automatically and retains keep-alive, join and cleanup behavior', async () => {
   const h = setup('restored-session'); await flush();
   assert.equal(h.connections, 1);

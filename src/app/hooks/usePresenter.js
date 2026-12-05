@@ -10,7 +10,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useBibleForm } from '../bible_form/useBibleForm';
 import { usePresentation } from './usePresentation';
 import { buildBiblePresentation } from '../presentation/biblePresentationDetails';
-import { LIVE_SESSIONS_PAUSED, showLiveSessionPaused } from './useLiveSessionPanelToggle';
+import { LIVE_SESSIONS_PAUSED, showLiveSessionPaused } from '../utils/liveSessionAvailability';
 import { getApiBaseUrl } from '../utils/apiBase';
 import { buildHymnPresentationSlides } from '../utils/hymnSlides';
 import { transposeLyrics } from '../utils/musicUtils';
@@ -146,7 +146,6 @@ export function usePresentationControls({
       }
     } catch (error) {
       if (error.response?.data?.code === LIVE_SESSIONS_PAUSED) {
-        setShowSessionPanel(false);
         showLiveSessionPaused(t);
         return;
       }
@@ -178,7 +177,6 @@ export function usePresentationControls({
       setShowSessionPanel(false);
     } catch (error) {
       if (error.response?.data?.code === LIVE_SESSIONS_PAUSED) {
-        setShowSessionPanel(false);
         showLiveSessionPaused(t);
         return;
       }

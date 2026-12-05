@@ -20,7 +20,7 @@ import { useRouter } from 'next/navigation';
 import { writeBibleChange } from '../utils/bibleChanges';
 import { queueOfflineAction } from '../utils/offlineQueue';
 import { showToast } from '../components/ToastContainer';
-import { LIVE_SESSIONS_PAUSED, showLiveSessionPaused, useLiveSessionPanelToggle } from '../hooks/useLiveSessionPanelToggle';
+import { LIVE_SESSIONS_PAUSED, showLiveSessionPaused } from '../utils/liveSessionAvailability';
 import { buildHymnPresentationSlides } from '../utils/hymnSlides';
 const API_URL = getApiBaseUrl();
 
@@ -1022,7 +1022,6 @@ export default function WorkSpace() {
         dataShowId || null,
         'controller', setDataShowId, setSessionExpiresAt
     );
-    const toggleSessionPanel = useLiveSessionPanelToggle(showSessionPanel, setShowSessionPanel, isConnected);
 
     const handleCreateSession = async () => {
         if (dataShowId || localStorage.getItem('myLivePresentationId')) {
@@ -1052,7 +1051,6 @@ export default function WorkSpace() {
                 localStorage.setItem('myLivePresentationId', id);
                 setShowSessionPanel(false);
             } else if (data.code === LIVE_SESSIONS_PAUSED) {
-                setShowSessionPanel(false);
                 showLiveSessionPaused(t);
             } else {
                 alert(data.error || "Failed to create session");
@@ -1073,7 +1071,6 @@ export default function WorkSpace() {
             const response = await fetch(`${API_URL}/presentation/check/${encodeURIComponent(id)}`);
             const data = await response.json();
             if (data.code === LIVE_SESSIONS_PAUSED) {
-                setShowSessionPanel(false);
                 showLiveSessionPaused(t);
                 return;
             }
@@ -1844,7 +1841,7 @@ export default function WorkSpace() {
                                 />
                                 {/* Mask button overlay */}
                                 <button
-                                    onClick={toggleSessionPanel}
+                                    onClick={() => setShowSessionPanel(open => !open)}
                                     className={`relative z-10 flex items-center gap-2 px-5 py-2.5 rounded-2xl transition-all font-bold text-sm w-full h-full justify-center
                                         ${isConnected
                                             ? 'bg-app-panel text-white hover:bg-app-raised'

@@ -2,12 +2,10 @@ import { Capacitor } from '@capacitor/core';
 import { navigateDocumentFallback } from '../utils/appNavigation';
 import { Loader2, Mic, MicOff, Radio, Tv2, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { useLiveSessionPanelToggle } from '../hooks/useLiveSessionPanelToggle';
 
 export function LiveSessionButton({ presenter, id, withinBibleSettings = false }) {
   const { t } = useLanguage();
   const { dataShowId, isCreatingSession, isConnected, showSessionPanel, setShowSessionPanel } = presenter;
-  const togglePanel = useLiveSessionPanelToggle(showSessionPanel, setShowSessionPanel, isConnected);
   const showsCreateStatus = isCreatingSession && !(withinBibleSettings && showSessionPanel);
   const pendingLabel = showsCreateStatus ? 'Creating...' : dataShowId && !isConnected ? 'Connecting...' : null;
   const borderAnimation = isConnected ? 'animate-border-spin-fast' : 'animate-border-spin-slow';
@@ -30,7 +28,7 @@ export function LiveSessionButton({ presenter, id, withinBibleSettings = false }
         <button
           type="button"
           aria-expanded={showSessionPanel}
-          onClick={togglePanel}
+          onClick={() => setShowSessionPanel(open => !open)}
           className={`relative z-10 flex items-center gap-2 px-5 py-2.5 rounded-full transition-all font-semibold text-sm w-full h-full justify-center
               ${isConnected
               ? 'bg-app-panel text-white hover:bg-app-raised'
